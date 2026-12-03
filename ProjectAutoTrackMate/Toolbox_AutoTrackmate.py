@@ -39,6 +39,7 @@ import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageDraw
 from scipy.spatial import Delaunay
+from scipy.signal import savgol_filter
 
 from shapely.geometry import Polygon, MultiPoint
 
@@ -473,16 +474,17 @@ def update_masks(yx, L, total_mask, allowed_mask, NyNx,
     return(total_mask, allowed_mask)
 
 
-def get_N_random_square_ROIs_in_cell(mask, L, N, 
+def get_N_random_square_ROIs_in_cell_SLOW(mask, L, N, 
                                      excluded_mask=None,
                                      force_distribution = False,
                                      seed=None, PLOT = False):
     Ny, Nx = mask.shape
+    total_mask = mask.astype(bool)
     
     if not (excluded_mask is None):
-        total_mask = mask & (~excluded_mask)
+        total_mask = total_mask & (~excluded_mask)
     else:
-        total_mask = mask
+        total_mask = total_mask
     
     kernel = np.zeros((L*2 - 1, L*2 - 1), dtype=bool)
     kernel[L:, L:] = True
@@ -533,6 +535,79 @@ def get_N_random_square_ROIs_in_cell(mask, L, N,
         plt.show()
     
     return(list_rois)
+
+
+
+def _allowed_corners(total_mask, L):
+    """allowed[y, x] is True iff total_mask[y:y+L, x:x+L] is entirely True
+    (and the square fits inside the image). Uses an integral image, so the
+    cost does not depend on L."""
+    Ny, Nx = total_mask.shape
+    allowed = np.zeros((Ny, Nx), dtype=bool)
+    if L > Ny or L > Nx:
+        return allowed
+    S = np.zeros((Ny + 1, Nx + 1), dtype=np.int64)
+    S[1:, 1:] = total_mask.cumsum(axis=0, dtype=np.int64).cumsum(axis=1)
+    box = S[L:, L:] - S[:-L, L:] - S[L:, :-L] + S[:-L, :-L]
+    allowed[:Ny - L + 1, :Nx - L + 1] = (box == L * L)
+    return allowed
+ 
+ 
+def get_N_random_square_ROIs_in_cell_FAST(mask, L, N,
+                                     excluded_mask=None,
+                                     force_distribution=False,
+                                     seed=None, PLOT=False):
+    Ny, Nx = mask.shape
+ 
+    total_mask = mask.astype(bool)          # copy: never modify the caller's mask
+    if excluded_mask is not None:
+        total_mask &= ~excluded_mask.astype(bool)
+ 
+    allowed_mask = _allowed_corners(total_mask, L)
+ 
+    rng = np.random.default_rng(seed)       # created once, not at every iteration
+ 
+    if PLOT:
+        fig, axes = plt.subplots(1, N + 1, figsize=((N + 1) * 3, 3.5))
+        ax = axes[0]
+        ax.set_aspect('equal', adjustable='box')
+        ax.imshow(total_mask * 0.5 + allowed_mask * 0.5,
+                  cmap='gray', vmin=0, vmax=1)
+ 
+    list_rois = []
+ 
+    for k in range(N):
+        candidates = np.flatnonzero(allowed_mask)
+        if candidates.size == 0:
+            raise ValueError(f"No room left for ROI {k + 1}/{N} (L={L}).")
+        y0, x0 = divmod(int(candidates[rng.integers(candidates.size)]), Nx)
+        y1, x1 = y0 + L, x0 + L
+        list_rois.append([[y0, x0], [y1, x1]])
+ 
+        if force_distribution:
+            total_mask, allowed_mask = update_masks((y0, x0), L,
+                                                    total_mask, allowed_mask, (Ny, Nx),
+                                                    force_distribution=True)
+        else:
+            # Local update, O(L^2): remove the ROI's pixels, and forbid every
+            # corner whose LxL square would overlap them.
+            total_mask[y0:y1, x0:x1] = False
+            allowed_mask[max(0, y0 - L + 1):y1, max(0, x0 - L + 1):x1] = False
+ 
+        if PLOT:
+            ax = axes[k + 1]
+            ax.set_aspect('equal', adjustable='box')
+            ax.imshow(total_mask * 0.5 + allowed_mask * 0.5,
+                      cmap='gray', vmin=0, vmax=1)
+            for (ry0, rx0), _ in list_rois:
+                ax.plot([rx0 - 0.5], [ry0 - 0.5], 'ro', markersize=2)
+                ax.add_patch(mpl.patches.Rectangle((rx0 - 0.5, ry0 - 0.5), L, L,
+                                                   facecolor='None', edgecolor='g'))
+ 
+    if PLOT:
+        plt.show()
+ 
+    return list_rois
 
 
 # %% 2. TrackMate Subfunctions
@@ -925,8 +1000,7 @@ def pretreat_and_track_NbYolk(tifPath, rawTrackName, dstDir, PixPerUm,
     # Return tracks    
     return(Tracks)
 
-
-# %% 3. Analysis subfunctions
+# %% 2.5 Post-treatment
 
 
 def is_track_in_polygon(track, poly):
@@ -1020,6 +1094,170 @@ def rawTracks_2_cleanTracks(rawTracks, dstDir, cleanTrackName,
         plt.ion()
     
     return(df)
+
+
+
+def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS, 
+                            PLOT = True, SHOWPLOT = False, SAVEPLOT = True, 
+                            export_image = False):
+    if PLOT:
+        i_eg = df['particle'].unique()[50]
+        df_eg = df[df['particle']==i_eg]
+        x_eg1 = df_eg['x'].to_numpy()
+        y_eg1 = df_eg['y'].to_numpy()
+        f_eg = df_eg['frame'].to_numpy()
+    
+    grouped = df.groupby('frame')
+    list_df_f = [(f, df_f) for f, df_f in grouped]
+    nF = len(list_df_f)
+    Dxy = np.zeros((nF, 2))
+    for (f1, df_f1), (f2, df_f2) in zip(list_df_f[:-1], list_df_f[1:]):
+        df_f_m = pd.merge(df_f1, df_f2, on='particle', how='inner', suffixes=('_1', '_2'))
+        df_f_m['dx'] = df_f_m['x_2'] - df_f_m['x_1']
+        df_f_m['dy'] = df_f_m['y_2'] - df_f_m['y_1']
+        Dxy[f1, 0] = np.mean(df_f_m['dx'].to_numpy()) #/ PixPerUm
+        Dxy[f1, 1] = np.mean(df_f_m['dy'].to_numpy()) #/ PixPerUm
+    
+    sum_Dxy = np.array([[0, 0]] + [np.sum(Dxy[:k, :], axis=0) for k in range(1, nF)])
+    
+    sDxy = np.zeros_like(Dxy)
+    sDxy = savgol_filter(Dxy, 5, 3, axis=0)
+    sum_sDxy = np.array([[0, 0]] + [np.sum(sDxy[:k, :], axis=0) for k in range(1, nF)])
+    
+    Dxy_corr = np.copy(sum_Dxy)
+    
+    list_df_f = [(f, df_f) for f, df_f in grouped]
+    list_results = []
+    # list_results = [list_df_f[0][1]]
+    for f, df_f in list_df_f: #[1:]:
+        df_f['x'] = df_f['x'] - Dxy_corr[f-1, 0]
+        df_f['y'] = df_f['y'] - Dxy_corr[f-1, 1]
+        list_results.append(df_f)
+    df2 = pd.concat(list_results, axis=0)
+    df2.sort_values(by=["particle", "frame"], inplace=True)
+    # print(df.head())
+    # print(df2.head())
+    
+    if PLOT:
+        if not SHOWPLOT:
+            plt.ioff()
+            
+        # fig, axes = plt.subplots(2, 1, figsize=(7, 7), layout='compressed')
+        setGraphicOptions(mode='print')
+        fig = plt.figure(layout="compressed", figsize=(8, 8))
+
+        gs = mpl.gridspec.GridSpec(3, 3, figure=fig)
+        ax1 = fig.add_subplot(gs[0, :])
+        ax2 = fig.add_subplot(gs[1, :])
+        ax3 = fig.add_subplot(gs[2:, 0])
+        ax4 = fig.add_subplot(gs[2:, 1], sharex=ax3, sharey=ax3)
+        ax5 = fig.add_subplot(gs[2:, 2], sharex=ax3, sharey=ax3)
+        axes = [ax1, ax2, ax3, ax4, ax5]
+
+        axes[0].set_ylabel('dx, dy')
+        axes[1].set_ylabel('Smoothed dx, dy')
+        ax = axes[0]
+        ax.plot(np.arange(0, nF)*FPS, Dxy[:, 0]/PixPerUm, 'b-')
+        ax.plot(np.arange(0, nF)*FPS, sum_Dxy[:, 0]/PixPerUm, ls='-', color='cyan')
+        ax.plot(np.arange(0, nF)*FPS, Dxy[:, 1]/PixPerUm, 'r-')
+        ax.plot(np.arange(0, nF)*FPS, sum_Dxy[:, 1]/PixPerUm, ls='-', color='orange')
+        ax.grid()
+        ax = axes[1]
+        ax.plot(np.arange(0, nF)*FPS, sDxy[:, 0]/PixPerUm, 'b-')
+        ax.plot(np.arange(0, nF)*FPS, sum_sDxy[:, 0]/PixPerUm, ls='-', color='cyan')
+        ax.plot(np.arange(0, nF)*FPS, sDxy[:, 1]/PixPerUm, 'r-')
+        ax.plot(np.arange(0, nF)*FPS, sum_sDxy[:, 1]/PixPerUm, ls='-', color='orange')
+        ax.grid()
+        ax.set_xlabel('Frame No.')
+        
+        
+        # fig, axes = plt.subplots(1, 3, figsize=(10, 3.5), layout='compressed',
+        #                          sharex=True, sharey=True)
+        df2_eg = df2[df2['particle']==i_eg]
+        dx_eg, dy_eg = Dxy_corr[f_eg-1, 0], Dxy_corr[f_eg-1, 1]
+        x_eg2 = df2_eg['x'].to_numpy()
+        y_eg2 = df2_eg['y'].to_numpy()
+        ax = axes[2]
+        ax.set_aspect('equal', adjustable='box')
+        ax.plot(x_eg1-x_eg1[0], y_eg1-y_eg1[0], 'b-')
+        ax.grid()
+        ax = axes[3]
+        ax.set_aspect('equal', adjustable='box')
+        ax.plot(dx_eg, dy_eg, 'k-')
+        ax.grid()
+        ax = axes[4]
+        ax.set_aspect('equal', adjustable='box')
+        ax.plot(x_eg2-x_eg2[0], y_eg2-y_eg2[0], 'r-')
+        ax.grid()
+
+        if SAVEPLOT:
+            figName = fN + '_DriftCorr.png'
+            figPath = os.path.join(dstDir, figName)
+            fig.savefig(figPath)
+        if SHOWPLOT:
+            plt.show()
+        if not SHOWPLOT:
+            plt.ion()
+
+    if export_image:
+        nT = nF
+        img = load_stack_region(tP, time_indices=[i for i in range(nT)])
+        tf_img = np.zeros_like(img)
+        tf_img[0, :, :] = img[0, :, :]
+        # tf_img = []
+        # tf_img.append(img[0, :, :])
+        for t in range(nT-1): # nF-1
+            img_t = img[t+1, :, :]
+            tform = skm.transform.EuclideanTransform(translation=(-sum_sDxy[t, 0], -sum_sDxy[t, 1]))
+            tf_img[t+1] = skm.transform.warp(img_t, tform.inverse, preserve_range=True)
+            # tf_img.append(skm.transform.warp(img_t, tform.inverse, preserve_range=True))
+        tf_img = np.array(tf_img)
+        fpath = os.path.join(dstDir, fN + '_DriftCorr.tif')
+        skm.io.imsave(fpath, tf_img)
+        
+        
+    return(df2, Dxy_corr)
+
+
+def select_tracks_in_ROIs(df, list_rois, 
+                          dstDir, fN, suffix_PyTracksROI):
+    grouped = df.groupby('particle')
+    List_ROI_dcTrackName = []
+    List_dfp_per_ROI = []
+    List_ROI_check_functions = []
+    List_df_ROI = []
+    
+    def make_roi_check(x0, y0, x1, y1):
+        return lambda x, y: (x0 < x <= x1) and (y0 < y <= y1)
+    
+    for k, ROI in enumerate(list_rois):
+        ROI_dcTrackName = fN + suffix_PyTracksROI + f'_SqROI-0{k+1:.0f}.csv'
+        List_ROI_dcTrackName.append(ROI_dcTrackName)
+        List_dfp_per_ROI.append([])
+        yx0, yx1 = ROI
+        y0, x0 = yx0
+        y1, x1 = yx1
+        ROI_check_function = lambda x, y : ((x0 < x) and (x <= x1)) and ((y0 < y) and (y <= y1))
+        List_ROI_check_functions.append(make_roi_check(x0, y0, x1, y1))
+    
+    for pid, df_p in grouped:
+        xmed, ymed = np.median(df_p['x']), np.median(df_p['y'])
+        for k, ROI in enumerate(list_rois):
+            ROI_check_function = List_ROI_check_functions[k]
+            valid = (ROI_check_function(xmed, ymed))
+            if valid:
+                List_dfp_per_ROI[k].append(df_p)
+        
+    for k, ROI in enumerate(list_rois):
+        df_ROI = pd.concat(List_dfp_per_ROI[k])
+        df_ROI.to_csv(os.path.join(dstDir, List_ROI_dcTrackName[k]))
+        List_df_ROI.append(df_ROI)
+    
+    return(List_df_ROI)
+
+
+# %% 3. Analysis subfunctions
+
 
 
 # def compute_MSD(df):
