@@ -34,6 +34,7 @@ import skimage as skm
 import seaborn as sns
 import matplotlib as mpl
 import scipy.ndimage as ndi
+import statsmodels.api as sm
 import matplotlib.pyplot as plt
 import xml.etree.ElementTree as ET
 
@@ -166,6 +167,42 @@ def findFirst(x, A):
     return(idx)
 
 
+def fitLineHuber(X, Y, with_wlm_results = False, with_intercept = True):
+    """
+    returns: results.params, results \n
+    Y=a*X+b ; params[0] = b,  params[1] = a
+    
+    NB:
+        R2 = results.rsquared \n
+        ci = results.conf_int(alpha=0.05) \n
+        CovM = results.cov_params() \n
+        p = results.pvalues \n
+    
+    This is how one should compute conf_int:
+        bse = results.bse \n
+        dist = stats.t \n
+        alpha = 0.05 \n
+        q = dist.ppf(1 - alpha / 2, results.df_resid) \n
+        params = results.params \n
+        lower = params - q * bse \n
+        upper = params + q * bse \n
+    """
+    if with_intercept:
+        X = sm.add_constant(X)
+    
+    model = sm.RLM(Y, X, M=sm.robust.norms.HuberT())
+    results = model.fit()
+    params = results.params
+    
+    if not with_wlm_results:
+        out = (results.params, results)
+    else:
+        weights = results.weights
+        w_model = sm.WLS(Y, X, weights)
+        w_results = w_model.fit()
+        out = (results.params, results, w_results)
+    return(out)
+
 def tiff_inspect(filepath):
     with tifffile.TiffFile(filepath) as tif:
         series = tif.series[0]  # first series
@@ -241,6 +278,26 @@ def mask_to_contour(mask, keep_only_longest_contour = True):
             
     return(FoundContours)
 
+
+def import_TrackMate_tracks(filepath):
+    """
+    Parse a TrackMate XML file and return list of tracks.
+    Each track: numpy array [t, x, y].
+    """
+    tree = ET.parse(filepath)
+    root = tree.getroot()
+    tracks = []
+    for particle in root.findall('particle'):
+        L = []
+        for detection in particle.iter("detection"):
+            # print(detection)
+            # ID = int(spot.attrib["ID"])
+            t = float(detection.attrib["t"])
+            x = float(detection.attrib["x"])
+            y = float(detection.attrib["y"])
+            L.append([t, x, y])
+        tracks.append(np.array(L))
+    return(tracks)
 
 
 
@@ -434,162 +491,6 @@ def make_NbYolkPronucleus_contour_and_mask(img, PixPerUm,
 
 
 
-def update_masks(yx, L, total_mask, allowed_mask, NyNx, 
-                 force_distribution = False):
-    Ny, Nx = NyNx
-    y, x = yx
-    y1, x1 = y+L, x+L   
-    y0, x0 = y-L, x-L
-    total_mask[y:y1, x:x1] = False
-    
-    y1, x1 = min(y1, Ny), min(x1, Nx)
-    y0, x0 = max(y0, 0), max(x0, 0)
-    allowed_mask[y0:y1, x0:x1] = False
-    
-    if force_distribution:
-        allowed_mask[int(y-L/2):int(y+L/2), :] = False
-        allowed_mask[:, int(x-L/2):int(x+L/2)] = False
-    
-    return(total_mask, allowed_mask)
-
-
-def get_N_random_square_ROIs_in_cell_SLOW(mask, L, N, 
-                                     excluded_mask=None,
-                                     force_distribution = False,
-                                     seed=None, PLOT = False):
-    Ny, Nx = mask.shape
-    total_mask = mask.astype(bool)
-    
-    if not (excluded_mask is None):
-        total_mask = total_mask & (~excluded_mask)
-    else:
-        total_mask = total_mask
-    
-    kernel = np.zeros((L*2 - 1, L*2 - 1), dtype=bool)
-    kernel[L:, L:] = True
-    
-    allowed_mask = ndi.binary_erosion(total_mask, structure=kernel, iterations=1)
-    # allowed_mask = cv2.erode(total_mask, kernel, iterations=1)
-    
-    if PLOT:
-        fig, axes = plt.subplots(1, N+1, figsize=((N+1)*3, 3.5))
-        ax = axes[0]
-        ax.set_aspect('equal', adjustable='box')
-        ax.imshow(total_mask*0.5 + allowed_mask*0.5, 
-                  cmap='gray', vmin=0, vmax=1)
-    
-    list_rois = []
-    
-    for k in range(N):
-    
-        coords = np.argwhere(allowed_mask)
-        rng = np.random.default_rng(seed)
-        idx = rng.integers(0, coords.shape[0], 1, dtype=int)
-        
-        y0, x0 = coords[idx,:][0]
-        y1, x1 = y0+L, x0+L
-        list_rois.append([[int(y0), int(x0)], 
-                          [int(y1), int(x1)]])
-        
-        # total_mask[y0:y1, x0:x1] = False
-        # erroded_mask = ndi.binary_erosion(total_mask, structure=kernel, iterations=1)
-        
-        total_mask, allowed_mask = update_masks((y0, x0), L, 
-                                                total_mask, allowed_mask, (Ny, Nx),
-                                                force_distribution = force_distribution)
-    
-        if PLOT:
-            ax = axes[k+1]
-            ax.set_aspect('equal', adjustable='box')
-            ax.imshow(total_mask*0.5 + allowed_mask*0.5, 
-                      cmap='gray', vmin=0, vmax=1)
-            for roi in list_rois:
-                y0, x0 = roi[0]
-                ax.plot([x0-0.5], [y0-0.5], 'ro', markersize=2)
-                rect = mpl.patches.Rectangle((x0-0.5, y0-0.5), L, L,
-                                             facecolor='None', edgecolor='g')
-                ax.add_patch(rect)
-
-    if PLOT:
-        plt.show()
-    
-    return(list_rois)
-
-
-
-def _allowed_corners(total_mask, L):
-    """allowed[y, x] is True iff total_mask[y:y+L, x:x+L] is entirely True
-    (and the square fits inside the image). Uses an integral image, so the
-    cost does not depend on L."""
-    Ny, Nx = total_mask.shape
-    allowed = np.zeros((Ny, Nx), dtype=bool)
-    if L > Ny or L > Nx:
-        return allowed
-    S = np.zeros((Ny + 1, Nx + 1), dtype=np.int64)
-    S[1:, 1:] = total_mask.cumsum(axis=0, dtype=np.int64).cumsum(axis=1)
-    box = S[L:, L:] - S[:-L, L:] - S[L:, :-L] + S[:-L, :-L]
-    allowed[:Ny - L + 1, :Nx - L + 1] = (box == L * L)
-    return allowed
- 
- 
-def get_N_random_square_ROIs_in_cell_FAST(mask, L, N,
-                                     excluded_mask=None,
-                                     force_distribution=False,
-                                     seed=None, PLOT=False):
-    Ny, Nx = mask.shape
- 
-    total_mask = mask.astype(bool)          # copy: never modify the caller's mask
-    if excluded_mask is not None:
-        total_mask &= ~excluded_mask.astype(bool)
- 
-    allowed_mask = _allowed_corners(total_mask, L)
- 
-    rng = np.random.default_rng(seed)       # created once, not at every iteration
- 
-    if PLOT:
-        fig, axes = plt.subplots(1, N + 1, figsize=((N + 1) * 3, 3.5))
-        ax = axes[0]
-        ax.set_aspect('equal', adjustable='box')
-        ax.imshow(total_mask * 0.5 + allowed_mask * 0.5,
-                  cmap='gray', vmin=0, vmax=1)
- 
-    list_rois = []
- 
-    for k in range(N):
-        candidates = np.flatnonzero(allowed_mask)
-        if candidates.size == 0:
-            raise ValueError(f"No room left for ROI {k + 1}/{N} (L={L}).")
-        y0, x0 = divmod(int(candidates[rng.integers(candidates.size)]), Nx)
-        y1, x1 = y0 + L, x0 + L
-        list_rois.append([[y0, x0], [y1, x1]])
- 
-        if force_distribution:
-            total_mask, allowed_mask = update_masks((y0, x0), L,
-                                                    total_mask, allowed_mask, (Ny, Nx),
-                                                    force_distribution=True)
-        else:
-            # Local update, O(L^2): remove the ROI's pixels, and forbid every
-            # corner whose LxL square would overlap them.
-            total_mask[y0:y1, x0:x1] = False
-            allowed_mask[max(0, y0 - L + 1):y1, max(0, x0 - L + 1):x1] = False
- 
-        if PLOT:
-            ax = axes[k + 1]
-            ax.set_aspect('equal', adjustable='box')
-            ax.imshow(total_mask * 0.5 + allowed_mask * 0.5,
-                      cmap='gray', vmin=0, vmax=1)
-            for (ry0, rx0), _ in list_rois:
-                ax.plot([rx0 - 0.5], [ry0 - 0.5], 'ro', markersize=2)
-                ax.add_patch(mpl.patches.Rectangle((rx0 - 0.5, ry0 - 0.5), L, L,
-                                                   facecolor='None', edgecolor='g'))
- 
-    if PLOT:
-        plt.show()
- 
-    return list_rois
-
-
-
 # %% 2.5 Post-treatment
 
 
@@ -689,7 +590,7 @@ def rawTracks_2_cleanTracks(rawTracks, dstDir, cleanTrackName,
 
 def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS, 
                             PLOT = True, SHOWPLOT = False, SAVEPLOT = True, 
-                            export_image = False):
+                            export_image = False, BoundingRect = None):
     if PLOT:
         i_eg = df['particle'].unique()[50]
         df_eg = df[df['particle']==i_eg]
@@ -790,8 +691,23 @@ def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS,
             plt.ion()
 
     if export_image:
+        if BoundingRect is not None:
+            y0, x0 = BoundingRect[0]
+            y1, x1 = BoundingRect[1]
+            xroi = min(x0, x1)
+            yroi = min(y0, y1)
+            width = abs(x1 - x0)
+            height = abs(y1 - y0)
+            x_slice=slice(int(xroi), int(xroi + width))
+            y_slice=slice(int(yroi), int(yroi + height))
+        else:
+            x_slice=None
+            y_slice=None
+        
         nT = nF
-        img = load_stack_region(tP, time_indices=[i for i in range(nT)])
+        img = load_stack_region(tP, time_indices=[i for i in range(nT)],
+                                x_slice = x_slice, y_slice = y_slice)
+        
         tf_img = np.zeros_like(img)
         tf_img[0, :, :] = img[0, :, :]
         # tf_img = []
@@ -805,45 +721,8 @@ def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS,
         fpath = os.path.join(dstDir, fN + '_DriftCorr.tif')
         skm.io.imsave(fpath, tf_img)
         
-        
     return(df2, Dxy_corr)
 
-
-def select_tracks_in_ROIs(df, list_rois, 
-                          dstDir, fN, suffix_PyTracksROI):
-    grouped = df.groupby('particle')
-    List_ROI_dcTrackName = []
-    List_dfp_per_ROI = []
-    List_ROI_check_functions = []
-    List_df_ROI = []
-    
-    def make_roi_check(x0, y0, x1, y1):
-        return lambda x, y: (x0 < x <= x1) and (y0 < y <= y1)
-    
-    for k, ROI in enumerate(list_rois):
-        ROI_dcTrackName = fN + suffix_PyTracksROI + f'_SqROI-0{k+1:.0f}.csv'
-        List_ROI_dcTrackName.append(ROI_dcTrackName)
-        List_dfp_per_ROI.append([])
-        yx0, yx1 = ROI
-        y0, x0 = yx0
-        y1, x1 = yx1
-        ROI_check_function = lambda x, y : ((x0 < x) and (x <= x1)) and ((y0 < y) and (y <= y1))
-        List_ROI_check_functions.append(make_roi_check(x0, y0, x1, y1))
-    
-    for pid, df_p in grouped:
-        xmed, ymed = np.median(df_p['x']), np.median(df_p['y'])
-        for k, ROI in enumerate(list_rois):
-            ROI_check_function = List_ROI_check_functions[k]
-            valid = (ROI_check_function(xmed, ymed))
-            if valid:
-                List_dfp_per_ROI[k].append(df_p)
-        
-    for k, ROI in enumerate(list_rois):
-        df_ROI = pd.concat(List_dfp_per_ROI[k])
-        df_ROI.to_csv(os.path.join(dstDir, List_ROI_dcTrackName[k]))
-        List_df_ROI.append(df_ROI)
-    
-    return(List_df_ROI)
 
 
 # %% 3. Analysis subfunctions

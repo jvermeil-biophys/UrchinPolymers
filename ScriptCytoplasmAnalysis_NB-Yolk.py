@@ -4,7 +4,7 @@ Created on Fri Jun 19 12:33:46 2026
 
 @author: Joseph Vermeil
 
-UtilityFunctions.py - contains all kind of small functions used by CortExplore programs, 
+UtilityFunctions.py - contains all kind of small functions used by UrchinPolymers programs, 
 to be imported with "import UtilityFunctions as ufun" and call with "ufun.my_function".
 Joseph Vermeil, 2026
 
@@ -544,7 +544,7 @@ def NByolk_imsd_compute(tifNames, df_films_path,
             try:
                 # parms, _ = ufun.fitLineHuber(np.log(T_low), np.log(MSD_low), with_intercept=True)
                 # b, a = parms
-                parms = np.polyfit(p.log(T_low), np.log(MSD_low), 1)
+                parms = np.polyfit(np.log(T_low), np.log(MSD_low), 1)
                 a, b = parms
                 res['k_lowDt'] = a
                 res['D_lowDt'] = np.exp(b) / 4
@@ -565,7 +565,7 @@ def NByolk_imsd_compute(tifNames, df_films_path,
             try:
                 # parms, _ = ufun.fitLineHuber(np.log(T_high), np.log(MSD_high), with_intercept=True)
                 # b, a = parms
-                parms = np.polyfit(p.log(T_high), np.log(MSD_high), 1)
+                parms = np.polyfit(np.log(T_high), np.log(MSD_high), 1)
                 a, b = parms
                 res['k_highDt'] = a
                 res['D_highDt'] = np.exp(b) / 4
@@ -839,7 +839,7 @@ def NByolk_ro_msd_compute(tifNames, df_films_path, df_res_name,
             try:
                 # parms, _ = ufun.fitLineHuber(np.log(T_low), np.log(MSD_low), with_intercept=True)
                 # b, a = parms
-                parms = np.polyfit(p.log(T_low), np.log(MSD_low), 1)
+                parms = np.polyfit(np.log(T_low), np.log(MSD_low), 1)
                 a, b = parms
                 res['k_lowDt'] = a
                 res['D_lowDt'] = np.exp(b) / 2
@@ -860,7 +860,7 @@ def NByolk_ro_msd_compute(tifNames, df_films_path, df_res_name,
             try:
                 # parms, _ = ufun.fitLineHuber(np.log(T_high), np.log(MSD_high), with_intercept=True)
                 # b, a = parms
-                parms = np.polyfit(p.log(T_high), np.log(MSD_high), 1)
+                parms = np.polyfit(np.log(T_high), np.log(MSD_high), 1)
                 a, b = parms
                 res['k_highDt'] = a
                 res['D_highDt'] = np.exp(b) / 2
@@ -3250,6 +3250,34 @@ NByolk_msd_compute(tifNames, df_films_PATH, df_res_name,
 df_diff = import_and_plot_MSD(fileNames, Dict_fSuf,)
 df_diff, df_pairDiff = import_and_plot_pairMSD(fileNames, Dict_fSuf,)
 
+# -----------------------------------------------------------------------------
+# %%% Joseph's Fixed Cells
+
+# %%%% Settings
+
+#### Paths
+mainDir = os.path.join(up.Path_IntraCellTracking, '26-12-01_FastAcq_Fixed_NB-Yolk')
+srcDir = os.path.join(mainDir, 'D2_postF')
+dstDir = os.path.join(mainDir, 'SPT_results')
+for f in os.listdir(srcDir):
+    print(f)
+
+tifNames = [
+    # '2026_2601_NileBlue_Fix_1-2.tif',
+    # '2026_2601_NileBlue_Fix_2-2.tif',
+    # '2026_2601_NileBlue_Fix_3-2.tif',
+    # '2026_2601_NileBlue_Fix_4-1.tif',
+    # '2026_2601_NileBlue_Fix_5-1.tif',
+    # '2026_2601_NileBlue_Fix_5-2.tif',
+    # '2026_2601_NileBlue_Fix_6-1.tif',
+    # '2026_2601_NileBlue_Fix_6-2.tif',
+    # '2026_2601_NileBlue_Fix_6-3.tif',
+    ]
+
+tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+fileNames = [fN.split('.')[0] for fN in tifNames]
+
+# %%%% Run table autofill
 
 # -----------------------------------------------------------------------------
 # %% -----

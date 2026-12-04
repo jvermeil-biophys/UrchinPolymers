@@ -265,6 +265,21 @@ def findAndRemove(path, target_string, target='file', test = True,
     print(len(renamedListTarget))
     return(renamedListTarget)
 
+# -----------------------------------------------------------------------------------------------
+# %% Script Other renaming
+
+s1 = 'PreF'
+s2 = 'PostF'
+
+# path0 = "E:/AnalysisPulls/26-04-30_CalibMagnet_JV01_and_JN"
+# path0 = os.path.join(up.Path_IntraCellTracking, "26-12-01_FastAcq_Fixed_NB-Yolk", "D1_preF")
+path0 = os.path.join(up.Path_IntraCellTracking, "26-12-01_FastAcq_Fixed_NB-Yolk", "D2_postF")
+sub = ''
+path = path0 + sub
+
+findAndRename(path, s1, s2, 
+              target = 'all', test = True, recursiveAction = False, exceptStrings = [])
+
 
 # -----------------------------------------------------------------------------------------------
 # %% Script Other renaming

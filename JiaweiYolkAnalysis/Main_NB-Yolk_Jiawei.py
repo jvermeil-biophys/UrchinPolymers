@@ -30,7 +30,7 @@ import time
 import numpy as np
 import pandas as pd
 import trackpy as tp
-# import seaborn as sns
+import seaborn as sns
 # import matplotlib as mpl
 import matplotlib.pyplot as plt
 
@@ -67,7 +67,8 @@ Path_IntraCellTracking = ".//Test_Dataset"
 # %% EXAMPLE
 # These can be ran on the test dataset
 
-Path_IntraCellTracking = "F://IntraCellTracking//Jiawei_Yolk//"
+# Path_IntraCellTracking = "F://IntraCellTracking//Jiawei_Yolk//"
+Path_IntraCellTracking = os.path.join('F:', 'IntraCellTracking', 'Jiawei_Yolk')
 
 # %%% Paths & Settings
 
@@ -133,9 +134,9 @@ for i in range(len(fileNames)):
         continue
     
     for hcf in listHandContourFiles:
-        s1 = hcf.split('_')[-1].split('.')[0]
-        idx_contour = int(s1[len(suffix_contour)-1:])
-        print(s1, idx_contour)
+        str_index = hcf.split('_')[-1].split('.')[0].split('-')[-1]
+        idx_contour = int(str_index)
+        print(tbA.BLUE + f'\nTracking within contour {idx_contour:.0f}/{len(listHandContourFiles):.0f}...' + tbA.NORMAL)
         hc_df = pd.read_csv(os.path.join(tifDir, hcf), sep='\t', names=['x', 'y'])
         x0, x1 = np.min(hc_df.x), np.max(hc_df.x)
         y0, y1 = np.min(hc_df.y), np.max(hc_df.y)
@@ -147,257 +148,277 @@ for i in range(len(fileNames)):
         tbT.pretreat_and_track_NbYolk(
             tP, rawTrackName, dstDir, PixPerUm, 
             Dict_TrackMate_Settings = Dict_TrackMate_Settings,
-            time_indices = None, BoundingRect = BoundingRect, Contour = HandContour,
-            PLOT = True, SHOWPLOT = False, SAVEPLOT = True)
+            time_indices = None, BoundingRect = BoundingRect, 
+            Contour = HandContour, buffer_um = 0.5,
+            VERBOSE = False, PLOT = True, SHOWPLOT = False, SAVEPLOT = True)
 
     print(tbA.GREEN + f'\nDone in {time.time()-top:.3f} s' + tbA.NORMAL)
     
 
-# %%%% 3. From Tracks in Trackmate format to Python format 
+# %%%% 2. From Tracks in Trackmate format to Python format 
 # -> Use it to compute drift
 # -> Select the tracks from ROI if necessary
 
-print(tbA.BRIGHTORANGE + '\n\n3. Tracks formatting step\n' + tbA.NORMAL)
+print(tbA.BRIGHTORANGE + '\n\n2. Tracks formatting step\n' + tbA.NORMAL)
 for i in range(len(fileNames)): #len(fileNames)
     tP, fN = tifPaths[i], fileNames[i]
     print(tbA.CYAN + f'File {i+1:.0f}/{len(fileNames):.0f} - {fN}...' + tbA.NORMAL)
     sys.stdout.flush()
     top = time.time()
     
-    img_0 = tbA.load_stack_region(tP, time_indices=[0])[0]
+    listHandContourFiles = [f for f in listFiles if ((suffix_contour in f) and (fN in f))]
+    if len(listHandContourFiles) == 0:
+        print(tbA.RED + f'Error: No hand-drawn contours found for {fN}' + tbA.NORMAL)
+        continue
     
-    TmTracksName = fN + '_WholeCell' + suffix_TmTracks
-    PyTracksName = fN + suffix_PyTracks
-    contourPath = os.path.join(srcDir, fN + suffix_contour)
-    
-    TmTracks = tbA.import_TrackMate_tracks(os.path.join(dstDir, TmTracksName))
-    Contour_cell = np.load(contourPath)
-    
-    print(tbA.ORANGE + '1. Making clean tracks' + tbA.NORMAL)
-    df = tbA.rawTracks_2_cleanTracks(TmTracks, dstDir, PyTracksName,
-                                 Contour_cell, PixPerUm,
-                                 edge_buffer_cutoff_um = 0, nPoints_cuttoff = 30,
-                                 RefImg = img_0, PLOT = True, SHOWPLOT = False, SAVEPLOT = True,
-                                )
-    
-    print(tbA.ORANGE + '2. Correcting Drift' + tbA.NORMAL)
-    df2, Dxy_corr = tbA.correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS, 
-                                                PLOT = True, SHOWPLOT = False, SAVEPLOT = True, 
-                                                export_image = False)
-    
-    driftArrayName = fN + suffix_DriftCorr
-    np.savetxt(os.path.join(dstDir, driftArrayName), Dxy_corr)
-    
-    dcTrackName = fN + suffix_PyTracks_DriftCorr
-    df2.to_csv(os.path.join(dstDir, dcTrackName), sep='\t')
-    
-    if ROI_MODE == 'Square ROIs':
-        print(tbA.ORANGE + '3. Saving Square ROIs selections' + tbA.NORMAL)
-        fileROIs = fN + suffix_squareROI
-        list_rois = tbA.json2list(os.path.join(srcDir, fileROIs))
-        suffix_PyTracksROI = suffix_PyTracks_DriftCorr[:-4]
-    
-        list_df_ROIs = tbA.select_tracks_in_ROIs(df2, list_rois, 
-                                                  dstDir, fN, suffix_PyTracksROI)
-    
+    for hcf in listHandContourFiles:
+        str_index = hcf.split('_')[-1].split('.')[0].split('-')[-1]
+        idx_contour = int(str_index)
+        fN_roi = fN + f'_roi{idx_contour:.0f}'
+        TmTracksName = fN_roi + suffix_TmTracks
+        PyTracksName = fN_roi + suffix_PyTracks
+        
+        print(tbA.BLUE + f'\nLooking at ROI {idx_contour:.0f}/{len(listHandContourFiles):.0f}...' + tbA.NORMAL)
+        
+        img_0 = tbA.load_stack_region(tP, time_indices=[0])[0]
+        
+        hc_df = pd.read_csv(os.path.join(tifDir, hcf), sep='\t', names=['x', 'y'])
+        x0, x1 = np.min(hc_df.x), np.max(hc_df.x)
+        y0, y1 = np.min(hc_df.y), np.max(hc_df.y)
+        BoundingRect = [[y0, x0], [y1, x1]]
+        HandContour = np.array([hc_df.y.to_numpy(), hc_df.x.to_numpy()]).T
+        
+        TmTracks = tbA.import_TrackMate_tracks(os.path.join(dstDir, TmTracksName))
+        
+        print(tbA.ORANGE + '1. Making clean tracks' + tbA.NORMAL)
+        df = tbA.rawTracks_2_cleanTracks(
+            TmTracks, dstDir, PyTracksName,
+            HandContour, PixPerUm,
+            edge_buffer_cutoff_um = 0, nPoints_cuttoff = 30,
+            RefImg = img_0, 
+            PLOT = False, SHOWPLOT = False, SAVEPLOT = False,
+            )
+        
+        print(tbA.ORANGE + '2. Correcting Drift' + tbA.NORMAL)
+        df2, Dxy_corr = tbA.correct_drift_in_Tracks(
+            df, fN_roi, tP, dstDir, PixPerUm, FPS, 
+            PLOT = True, SHOWPLOT = False, SAVEPLOT = True, 
+            export_image = True, BoundingRect = BoundingRect,
+            )
+        
+        driftArrayName = fN_roi + suffix_DriftCorr
+        np.savetxt(os.path.join(dstDir, driftArrayName), Dxy_corr)
+        
+        dcTrackName = fN_roi + suffix_PyTracks_DriftCorr
+        df2.to_csv(os.path.join(dstDir, dcTrackName), sep='\t')
+        
     print(tbA.GREEN + f' Done in {time.time()-top:.3f} s' + tbA.NORMAL)
     sys.stdout.flush()
 
 
-
-    
-# %%%% Take a df and correct the drift
-
-# def correct_drift_in_Tracks(df, fN, dstDir, PixPerUm, FPS, 
-#                             PLOT = False, SHOWPLOT = False, SAVEPLOT = False, 
-#                             export_image = False):
-    
-#     grouped = df.groupby('frame')
-#     list_df_f = [(f, df_f) for f, df_f in grouped]
-#     nF = len(list_df_f)
-#     Dxy = np.zeros((nF-1, 2))
-#     for (f1, df_f1), (f2, df_f2) in zip(list_df_f[:-1], list_df_f[1:]):
-#         df_f_m = pd.merge(df_f1, df_f2, on='particle', how='inner', suffixes=('_1', '_2'))
-#         df_f_m['dx'] = df_f_m['x_2'] - df_f_m['x_1']
-#         df_f_m['dy'] = df_f_m['y_2'] - df_f_m['y_1']
-#         Dxy[f1-1, 0] = np.mean(df_f_m['dx'].to_numpy()) #/ PixPerUm
-#         Dxy[f1-1, 1] = np.mean(df_f_m['dy'].to_numpy()) #/ PixPerUm
-    
-#     sum_Dxy = np.array([np.sum(Dxy[:k, :], axis=0) for k in range(1, nF)])
-    
-#     sDxy = np.zeros_like(Dxy)
-#     sDxy = savgol_filter(Dxy, 5, 3, axis=0)
-#     sum_sDxy = np.array([np.sum(sDxy[:k, :], axis=0) for k in range(1, nF)])
-    
-#     if PLOT:
-#         if not SHOWPLOT:
-#             plt.ioff()
-#         fig, axes = plt.subplots(2, 1, figsize=(7, 7), layout='compressed')
-#         axes[0].set_ylabel('dx, dy')
-#         axes[1].set_ylabel('Smoothed dx, dy')
-        
-#         ax = axes[0]
-#         ax.plot(np.arange(1, nF)*FPS, Dxy[:, 0]/PixPerUm, 'b-')
-#         ax.plot(np.arange(1, nF)*FPS, sum_Dxy[:, 0]/PixPerUm, ls='-', color='cyan')
-#         ax.plot(np.arange(1, nF)*FPS, Dxy[:, 1]/PixPerUm, 'r-')
-#         ax.plot(np.arange(1, nF)*FPS, sum_Dxy[:, 1]/PixPerUm, ls='-', color='orange')
-#         ax.grid()
-        
-#         ax = axes[1]
-#         ax.plot(np.arange(1, nF)*FPS, sDxy[:, 0], 'b-')
-#         ax.plot(np.arange(1, nF)*FPS, sum_sDxy[:, 0], ls='-', color='cyan')
-#         ax.plot(np.arange(1, nF)*FPS, sDxy[:, 1], 'r-')
-#         ax.plot(np.arange(1, nF)*FPS, sum_sDxy[:, 0], ls='-', color='orange')
-#         ax.grid()
-#         ax.set_xlabel('Frame No.')
-        
-#         if SAVEPLOT:
-#             figName = fN + '_DriftCorr.png'
-#             figPath = os.path.join(dstDir, figName)
-#             fig.savefig(figPath)
-        
-#         if SHOWPLOT:
-#             plt.show()
-#         if not SHOWPLOT:
-#             plt.ion()
-
-#     if export_image:
-#         nT = nF
-#         img = tbA.load_stack_region(tP, time_indices=[i for i in range(nT)])
-#         tf_img = np.zeros_like(img)
-#         tf_img[0, :, :] = img[0, :, :]
-#         # tf_img = []
-#         # tf_img.append(img[0, :, :])
-#         for t in range(nT-1): # nF-1
-#             img_t = img[t+1, :, :]
-#             tform = skm.transform.EuclideanTransform(translation=(-sum_sDxy[t, 0], -sum_sDxy[t, 1]))
-#             tf_img[t+1] = skm.transform.warp(img_t, tform.inverse, preserve_range=True)
-#             # tf_img.append(skm.transform.warp(img_t, tform.inverse, preserve_range=True))
-#         tf_img = np.array(tf_img)
-            
-#         fpath = os.path.join(dstDir, fN + '_DriftCorr.tif')
-#         skm.io.imsave(fpath, tf_img)
-
-
-
-
-
-# for i in range(len(fileNames)):
-#     tP, fN = tifPaths[i], fileNames[i]
-#     PyTracksName = fN + suffix_PyTracks
-#     df = pd.read_csv(os.path.join(dstDir, PyTracksName), sep='\t')
-    
-    
-    
-    
-
-    
-    
-# %%%% A test: compute the cell drift image per image
-
-tifNames = [
-    '26-09-30_D2-R_PreF_C3_5fps_Texp50ms_L20p_CSU642.tif',
-    '26-09-30_D2-R_PreF_C4_5fps_Texp50ms_L20p_CSU642.tif',
-    'AVG_20261005_dish3_39C_image_1_CSU642.ome.tf2 - C=0-1.tif',
-    ]
-
-
-tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
-fileNames = [fN.split('.')[0] for fN in tifNames]
-
-list_FPS = [20, 20, 1/0.45]
-list_PixPerUm = [tbA.PixPerUm_60X_W1, tbA.PixPerUm_60X_W1, tbA.PixPerUm_60X_W1, ]
-max_Dt_s = 7.5
-list_df = []
-
-# print(tbA.BRIGHTORANGE + '\n\n3. Tracks formatting step\n' + tbA.NORMAL)
-for i in range(len(fileNames)): #len(fileNames)
-    tP, fN = tifPaths[i], fileNames[i]
-    FPS = list_FPS[i]
-    PyTracksName = fN + suffix_PyTracks
-    df = pd.read_csv(os.path.join(dstDir, PyTracksName), sep='\t')
-    list_df.append(df)
-    
-    # max_lagtime = int(max_Dt_s * FPS)
-    # res_emsd = tp.motion.emsd(df, UmPerPix, FPS, max_lagtime=max_lagtime).reset_index()
-    # res_emsd.to_csv(os.path.join(dstDir, msdName), index=False, sep='\t')
-
-from scipy.signal import savgol_filter
-import skimage as skm
-
-# %%%% Next step
-
-fig, axes = plt.subplots(2, len(list_df), figsize=(4*len(list_df), 6), 
-                         sharey=True, layout='compressed')
-axes[0, 0].set_ylabel('dx, dy')
-axes[1, 0].set_ylabel('Smoothed dx, dy')
-
-for i in range(len(list_df)): # len(list_df)
-    tP, fN = tifPaths[i], fileNames[i]
-    df = list_df[i]
-    PixPerUm = list_PixPerUm[i]
-    grouped = df.groupby('frame')
-    list_df_f = [(f, df_f) for f, df_f in grouped]
-    nF = len(list_df_f)
-    Dxy = np.zeros((nF-1, 2))
-    for (f1, df_f1), (f2, df_f2) in zip(list_df_f[:-1], list_df_f[1:]):
-        df_f_m = pd.merge(df_f1, df_f2, on='particle', how='inner', suffixes=('_1', '_2'))
-        df_f_m['dx'] = df_f_m['x_2'] - df_f_m['x_1']
-        df_f_m['dy'] = df_f_m['y_2'] - df_f_m['y_1']
-        Dxy[f1-1, 0] = np.mean(df_f_m['dx'].to_numpy()) #/ PixPerUm
-        Dxy[f1-1, 1] = np.mean(df_f_m['dy'].to_numpy()) #/ PixPerUm
-    
-    sDxy = np.zeros_like(Dxy)
-    sDxy[:, 0] = savgol_filter(Dxy[:, 0], 5, 3)
-    sDxy[:, 1] = savgol_filter(Dxy[:, 1], 5, 3)
-    
-    ax = axes[0, i]
-    ax.plot(np.arange(1, len(list_df_f)), Dxy[:, 0], 'b-')
-    ax.plot(np.arange(1, len(list_df_f)), [np.sum(Dxy[:k, 0]) for k in range(1, nF)], ls='-', color='cyan')
-    ax.plot(np.arange(1, len(list_df_f)), Dxy[:, 1], 'r-')
-    ax.plot(np.arange(1, len(list_df_f)), [np.sum(Dxy[:k, 1]) for k in range(1, nF)], ls='-', color='orange')
-
-    ax.grid()
-    # ax.set_xlabel('Frame No.')
-    
-    ax = axes[1, i]
-    ax.plot(np.arange(1, len(list_df_f)), sDxy[:, 0], 'b-')
-    ax.plot(np.arange(1, len(list_df_f)), [np.sum(sDxy[:k, 0]) for k in range(1, nF)], ls='-', color='cyan')
-    ax.plot(np.arange(1, len(list_df_f)), sDxy[:, 1], 'r-')
-    ax.plot(np.arange(1, len(list_df_f)), [np.sum(sDxy[:k, 1]) for k in range(1, nF)], ls='-', color='orange')
-
-    ax.grid()
-    ax.set_xlabel('Frame No.')
-    
-    sum_sDxy = np.array([np.sum(sDxy[:k, :], axis=0) for k in range(1, nF)])
-    
-    nT = nF
-    # nT = 100
-    
-    img = tbA.load_stack_region(tP, time_indices=[i for i in range(nT)])
-    tf_img = np.zeros_like(img)
-    tf_img[0, :, :] = img[0, :, :]
-    # tf_img = []
-    # tf_img.append(img[0, :, :])
-    for t in range(nT-1): # nF-1
-        print(t+1)
-        img_t = img[t+1, :, :]
-        tform = skm.transform.EuclideanTransform(translation=(-sum_sDxy[t, 0], -sum_sDxy[t, 1]))
-        tf_img[t+1] = skm.transform.warp(img_t, tform.inverse, preserve_range=True)
-        # tf_img.append(skm.transform.warp(img_t, tform.inverse, preserve_range=True))
-        
-    tf_img = np.array(tf_img)
-        
-    testDir = os.path.join(mainDir, 'Tests')
-    fpath = os.path.join(testDir, fN + '_trans.tif')
-    skm.io.imsave(fpath, tf_img)
-    
-    
-plt.show()
-
-
     
 # %%%% 3. From Tracks in Python format to MSD and pairMSD
+
+def NByolk_msd_compute(tifNames, PixPerUm, FPS, 
+                       max_Dt_s, lowDt_upper, highDt_lower,
+                       Do_MSD = True, Do_PairMSD = False):
+    
+    fileNames = [fN.split('.')[0] for fN in tifNames]
+    # tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+    
+    #### Helper fit function
+    def fit_Nd_msd(T_axis, MSD_values, iLow, iHigh, Nd=2):
+        """
+        Fit the standard set of MSD metrics on a d-D MSD curve.
+        (MSD_1D = 2·D·Δt | MSD_2D = 4·D·Δt).
+        Returns a dict of fit results.
+        """
+        res = {}
+        valid = np.isfinite(MSD_values) & (MSD_values > 0)
+        if valid.sum() < 6:
+            for key in ['D_lin', 'k_full', 'D_full',
+                        'k_lowDt', 'D_lowDt',
+                        'D_lin_highDt', 'k_highDt', 'D_highDt', 'tc']:
+                res[key] = np.nan
+            return res
+
+        T   = T_axis[valid]
+        MSD = MSD_values[valid]
+        k_dim = int(2*Nd)
+
+        # Linear fit – full range
+        try:
+            parms, _ = tbA.fitLineHuber(T, MSD, with_intercept=False)
+            res['D_lin'] = parms[0] / k_dim
+        except Exception:
+            res['D_lin'] = np.nan
+
+        # Log-log fit – full range
+        try:
+            parms, _ = tbA.fitLineHuber(np.log(T), np.log(MSD), with_intercept=True)
+            b, a = parms
+            res['k_full'] = a
+            res['D_full'] = np.exp(b) / k_dim
+        except Exception:
+            res['k_full'] = res['D_full'] = np.nan
+
+        # Log-log fit – low-Δt range
+        valid_low = np.isfinite(MSD_values[:iLow]) & (MSD_values[:iLow] > 0)
+        T_low, MSD_low = T_axis[:iLow][valid_low], MSD_values[:iLow][valid_low]
+        if len(T_low) >= 3:
+            try:
+                # parms, _ = ufun.fitLineHuber(np.log(T_low), np.log(MSD_low), with_intercept=True)
+                # b, a = parms
+                parms = np.polyfit(np.log(T_low), np.log(MSD_low), 1)
+                a, b = parms
+                res['k_lowDt'] = a
+                res['D_lowDt'] = np.exp(b) / k_dim
+            except Exception:
+                res['k_lowDt'] = res['D_lowDt'] = np.nan
+        else:
+            res['k_lowDt'] = res['D_lowDt'] = np.nan
+
+        # Linear + log-log fits – high-Δt range
+        valid_high = np.isfinite(MSD_values[iHigh:]) & (MSD_values[iHigh:] > 0)
+        T_high, MSD_high = T_axis[iHigh:][valid_high], MSD_values[iHigh:][valid_high]
+        if len(T_high) >= 6:
+            try:
+                parms, _ = tbA.fitLineHuber(T_high, MSD_high, with_intercept=False)
+                res['D_lin_highDt'] = parms[0] / k_dim
+            except Exception:
+                res['D_lin_highDt'] = np.nan
+            try:
+                # parms, _ = ufun.fitLineHuber(np.log(T_high), np.log(MSD_high), with_intercept=True)
+                # b, a = parms
+                parms = np.polyfit(np.log(T_high), np.log(MSD_high), 1)
+                a, b = parms
+                res['k_highDt'] = a
+                res['D_highDt'] = np.exp(b) / k_dim
+            except Exception:
+                res['k_highDt'] = res['D_highDt'] = np.nan
+        else:
+            res['D_lin_highDt'] = res['k_highDt'] = res['D_highDt'] = np.nan
+
+        # Cross-over time
+        try:
+            res['tc'] = (res['D_lowDt'] / res['D_highDt']) ** \
+                        (1 / (res['k_highDt'] - res['k_lowDt']))
+        except Exception:
+            res['tc'] = np.nan
+
+        return(res)
+    #### END Helper fit function
+    
+    #### Helper plot function
+    def plot_MSD(data_MSD):    
+        fig, ax = plt.subplots(1, 1, figsize=(7, 5), layout='constrained')
+        ax.set_xscale('log')
+        ax.set_yscale('log')
+        
+        Roi_idx = data_MSD['Roi_idx']
+    
+        ColorList = list(sns.color_palette("husl", len(Roi_idx)))
+        
+        for i in range(len(Roi_idx)):
+            idx = Roi_idx[i]
+            T, MSD = data_MSD['T'][i], data_MSD['MSD'][i]
+            res_fit = data_MSD['res_fit'][i]
+        
+            ax.plot(T, MSD, label=f'ROI_{idx:.0f}', color=ColorList[i], 
+                    marker='o', markersize=3, alpha=0.85)
+            
+            D_linear = res_fit['D_lin']
+            D_linear_highDt = res_fit['D_lin_highDt']
+            k_full = res_fit['k_full']
+            D_full = res_fit['D_full']
+            k_lowDt = res_fit['k_lowDt']
+            D_lowDt = res_fit['D_lowDt']
+            k_highDt = res_fit['k_highDt']
+            D_highDt = res_fit['D_highDt']
+            
+            Tc = (D_lowDt/D_highDt)**(1/(k_highDt-k_lowDt))
+            
+        Xp1 = np.array([1e-1, 5e-1])
+        Xp2 = np.array([1, 2])
+        ax.plot(Xp1, 10e-3*Xp1**0.5, color = 'gray', ls=':', label=r'$y \propto x^{1/2}$')
+        ax.plot(Xp2, 0.15e-1*Xp2**1, color = 'gray', ls='--', label=r'$y \propto x^{1}$')
+        ncols = 1 + (len(fileNames)//18)
+        ax.legend(loc='center left', bbox_to_anchor=(1, 0.5), 
+                  fontsize=8, ncols=ncols)
+        ax.grid()
+        ax.set_ylabel('MSD (µm²)')
+        ax.set_xlabel(r'$\Delta t$ (s)')
+        # ax.set_xlim([0.4e-1, 0.6e1])
+        # ax.set_ylim([2e-3, 0.5e0])
+        
+        plt.show()
+    #### END Helper plot function
+    
+    for i in range(len(fileNames)):
+        tN, fN = tifNames[i], fileNames[i]
+        # tP = tifPaths[i]
+        print(tbA.CYAN + f'\nFile {i+1:.0f}/{len(fileNames):.0f} - {fN}' + tbA.NORMAL)
+           
+    
+        #### Import tracks, run trackpy.emsd, fit MSD
+        if Do_MSD:
+            print(tbA.BRIGHTORANGE + '4. MSD compute & fit step' + tbA.NORMAL)
+            data_MSD = {'Roi_idx':[], 'T':[], 'MSD':[], 'res_fit':[]}
+            
+            listHandContourFiles = [f for f in listFiles if ((suffix_contour in f) and (fN in f))]
+            if len(listHandContourFiles) == 0:
+                print(tbA.RED + f'Error: No hand-drawn contours found for {fN}' + tbA.NORMAL)
+                continue
+            
+            for hcf in listHandContourFiles:
+                str_index = hcf.split('_')[-1].split('.')[0].split('-')[-1]
+                idx_contour = int(str_index)
+                fN_roi = fN + f'_roi{idx_contour:.0f}'
+                trackName = fN_roi + suffix_PyTracks_DriftCorr
+                
+                print(tbA.BLUE + f'---> Looking at ROI {idx_contour:.0f}/{len(listHandContourFiles):.0f}...' + tbA.NORMAL)
+    
+                # msdName = fN + 'xxx' + '.csv'
+                # msdFitsName = fN + 'xxx' + '.csv'
+                
+                df = pd.read_csv(os.path.join(dstDir, trackName), sep='\t')
+                # msd_N_tracks = len(df['particle'].unique())
+                
+                max_lagtime = int(max_Dt_s * FPS)
+                res_emsd = tp.motion.emsd(df, 1/PixPerUm, FPS, max_lagtime=max_lagtime).reset_index()
+                # res_emsd.to_csv(os.path.join(Dict_rP['dir_msd'], msdName), index=False, sep='\t')
+                
+                T, MSD = res_emsd['lagt'].values, res_emsd['msd'].values
+                iLow = tbA.findFirst(lowDt_upper, T) + 1
+                iHigh = tbA.findFirst(highDt_lower, T)
+    
+                res_MSDfit = fit_Nd_msd(T, MSD, iLow, iHigh, Nd=2)
+                
+                data_MSD['Roi_idx'].append(idx_contour)
+                data_MSD['T'].append(T)
+                data_MSD['MSD'].append(MSD)
+                data_MSD['res_fit'].append(res_MSDfit)
+                
+            plot_MSD(data_MSD)
+                
+                
+        #### PairMSD --- TBD
+        if Do_PairMSD:
+            pass
+        
+    return(data_MSD)
+        
+# -------------------------
+#### Run the function
+
+max_Dt_s = 10
+lowDt_upper = 0.5
+highDt_lower = 1.0
+
+data_MSD = NByolk_msd_compute(tifNames, PixPerUm, FPS, 
+                    max_Dt_s, lowDt_upper, highDt_lower,
+                    Do_MSD = True, Do_PairMSD = False)        
+
     
 # %% ---
 

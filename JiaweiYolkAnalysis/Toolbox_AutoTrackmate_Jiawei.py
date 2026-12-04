@@ -268,6 +268,13 @@ def mask_to_contour(mask, keep_only_longest_contour = True):
     return(FoundContours)
 
 
+def is_track_in_polygon(track, poly):
+    xm = np.median(track[:, 1])
+    ym = np.median(track[:, 2])
+    point = MultiPoint([(ym, xm)])
+    res = poly.contains(point)
+    return(res)
+
 
 # %% 1. TrackMate Subfunctions
 
@@ -472,7 +479,7 @@ def run_TrackMate(imp, xmlPath, PixPerUm,  # tif_file
     # settings.addAllAnalyzers()
     trackAnalyzerProvider = TrackAnalyzerProvider()
     for key in trackAnalyzerProvider.getKeys():
-        print(key)
+        # print(key)
         settings.addTrackAnalyzer(trackAnalyzerProvider.getFactory(key))
     
     filter1 = FeatureFilter('TRACK_DURATION', THRESH_MIN_DURATION, True)
@@ -489,6 +496,7 @@ def run_TrackMate(imp, xmlPath, PixPerUm,  # tif_file
         sys.exit(str(trackmate.getErrorMessage()))
     
     model.getLogger().log('Found ' + str(model.getTrackModel().nTracks(True)) + ' tracks.')
+    print('\n')
     
     simple_xml_file = File(xmlPath)
     ExportTracksToXML.export(model, settings, simple_xml_file)
@@ -497,7 +505,8 @@ def run_TrackMate(imp, xmlPath, PixPerUm,  # tif_file
 
 def pretreat_and_track_NbYolk(tifPath, rawTrackName, dstDir, PixPerUm, 
                               Dict_TrackMate_Settings = None,
-                              time_indices = None, BoundingRect = None, Contour = None,
+                              time_indices = None, BoundingRect = None, 
+                              Contour = None, buffer_um = 0.5,
                               PLOT = False, SHOWPLOT = False, SAVEPLOT = False):
     
     srcDir, tifName = os.path.split(tifPath)
@@ -570,13 +579,20 @@ def pretreat_and_track_NbYolk(tifPath, rawTrackName, dstDir, PixPerUm,
             
     if Contour is not None:
         Tracks_in_Contour = []
-        Polygon = mpl.path.Path(Contour)
+        
+        polygon = Polygon(Contour).buffer(- buffer_um * PixPerUm)
         for track in Tracks:
-            xmed = np.median(track[:, 1])
-            ymed = np.median(track[:, 2])
-            valid = Polygon.contains_point((ymed, xmed))
+            valid = is_track_in_polygon(track, polygon)
             if valid:
                 Tracks_in_Contour.append(track)
+        
+        # polygon = mpl.path.Path(Contour)
+        # for track in Tracks:
+        #     xmed = np.median(track[:, 1])
+        #     ymed = np.median(track[:, 2])
+        #     valid = Polygon.contains_point((ymed, xmed))
+        #     if valid:
+        #         Tracks_in_Contour.append(track)
                 
         Tracks = Tracks_in_Contour
         
