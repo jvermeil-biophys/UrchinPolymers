@@ -138,7 +138,10 @@ def autofill_SPT_Data(srcDir, tifNames, df_films_path):
     
     int_cols = ['n_frames', 'im_width', 'im_height']
     for col in int_cols:
-        DF_FILMS[col] = DF_FILMS[col].astype(int)
+        try:
+            DF_FILMS[col] = DF_FILMS[col].astype(int)
+        except:
+            pass
     
     DF_FILMS.to_csv(df_films_path, index=False, na_rep='NaN')
     
@@ -3259,25 +3262,57 @@ df_diff, df_pairDiff = import_and_plot_pairMSD(fileNames, Dict_fSuf,)
 mainDir = os.path.join(up.Path_IntraCellTracking, '26-12-01_FastAcq_Fixed_NB-Yolk')
 srcDir = os.path.join(mainDir, 'D2_postF')
 dstDir = os.path.join(mainDir, 'SPT_results')
-for f in os.listdir(srcDir):
-    print(f)
+# for f in os.listdir(srcDir):
+#     print(f)
+print(os.listdir(srcDir))
 
 tifNames = [
-    # '2026_2601_NileBlue_Fix_1-2.tif',
-    # '2026_2601_NileBlue_Fix_2-2.tif',
-    # '2026_2601_NileBlue_Fix_3-2.tif',
-    # '2026_2601_NileBlue_Fix_4-1.tif',
-    # '2026_2601_NileBlue_Fix_5-1.tif',
-    # '2026_2601_NileBlue_Fix_5-2.tif',
-    # '2026_2601_NileBlue_Fix_6-1.tif',
-    # '2026_2601_NileBlue_Fix_6-2.tif',
-    # '2026_2601_NileBlue_Fix_6-3.tif',
+    '26-12-01_D2_PostF_16min_C1_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C4_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
     ]
 
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
 fileNames = [fN.split('.')[0] for fN in tifNames]
 
 # %%%% Run table autofill
+
+autofill_SPT_Data(srcDir, tifNames, df_films_PATH)
+
+# %%%% Run new Tracking
+
+#### Settings
+Dict_TrackMate_Settings = {
+    'RADIUS_UM' : 0.8, 'THRESH_SPOT_QLT' : 0.25,
+    'THRESH_LINK_UM' : 0.25, 'THRESH_MIN_DURATION' : 30,
+    }
+
+NByolk_track_sequence(
+    srcDir, tifNames, df_films_PATH, 
+    Dict_fSuf, Dict_rP, Dict_pP, 
+    Dict_TrackMate_Settings, 
+    Do_Contours = False, Do_Tracking = True, 
+    Do_TrackCleaning = True, 
+    )
+
+# %%%% Run new MSD
+
+df_res_name = 'SPT_Results_FixedCells'
+NByolk_msd_compute(tifNames, df_films_PATH, df_res_name,
+                    Dict_fSuf, Dict_rP, Dict_pP, 
+                    Do_MSD = True, Do_PairMSD = True)
 
 # -----------------------------------------------------------------------------
 # %% -----
