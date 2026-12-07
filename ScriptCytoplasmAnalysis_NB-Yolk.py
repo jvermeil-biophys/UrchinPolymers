@@ -3373,24 +3373,24 @@ srcDir = os.path.join(mainDir, 'D2_postF')
 dstDir = os.path.join(mainDir, 'SPT_results')
 # for f in os.listdir(srcDir):
 #     print(f)
-print(os.listdir(srcDir))
+# print(os.listdir(srcDir))
 
 tifNames = [
     # '26-12-01_D2_PostF_16min_C1_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
     '26-12-01_D2_PostF_16min_C3_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
     '26-12-01_D2_PostF_16min_C4_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    # '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
+    '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
     ]
 
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
@@ -3412,7 +3412,8 @@ NByolk_track_sequence(
     srcDir, tifNames, df_films_PATH, 
     Dict_fSuf, Dict_rP, Dict_pP, 
     Dict_TrackMate_Settings, 
-    Do_Contours = True, Do_Tracking = True, 
+    Do_Contours = True, 
+    Do_Tracking = True, 
     Do_TrackCleaning = True, 
     )
 
