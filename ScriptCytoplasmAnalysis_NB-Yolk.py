@@ -88,6 +88,7 @@ DF_FILMS = pd.read_csv(df_films_PATH)
 
 Dict_fSuf = {
     'suf_contour' : '_cellContour',
+    'suf_handContour' :  '_handContour',
     'suf_mask' : '_cellMask',
     'suf_rawTracks' : '_TmTracks',
     'suf_cleanTracks' : '_PyTracks',
@@ -165,7 +166,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
         idx = DF_FILMS[DF_FILMS['tN'] == tN].index[0]
         PixPerUm = DF_FILMS.loc[idx, 'PixPerUm']
         FPS = DF_FILMS.loc[idx, 'FPS']
-        Segmentation_Mode = DF_FILMS.loc[idx, 'segmentation']
+        Segmentation_Mode = DF_FILMS.loc[idx, 'segmentation'] # 'cell-contour' | 'hand-drawn'
         Correct_Drift = DF_FILMS.loc[idx, 'drift_correction']
         mask_buffer_um = DF_FILMS.loc[idx, 'mask_edge_cutoff_um']
         edge_buffer_cutoff_um = DF_FILMS.loc[idx, 'tracking_edge_cutoff_um']
@@ -177,19 +178,31 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
         #### Make and save cell contours and masks
         if Do_Contours:
             print(pm.BRIGHTORANGE + '1. Contours step' + pm.NORMAL)
-            TT = range(0, nT, nT//100)
-            img = ufun.load_stack_region(tP, time_indices=TT)
-            
-            Contour_cell, Mask_cell = tbca.make_NbYolkCell_contour_and_mask(
-                img, tN, Dict_pP['dir_segmentFig'], PixPerUm,
-                keep_only_largest = True, exclude_on_edges = True,
-                PLOT = True, SHOWPLOT = False, SAVEPLOT = True
-                )
-            
-            contourFile = fN + Dict_fSuf['suf_contour'] + '.npy'
-            maskFile = fN + Dict_fSuf['suf_mask'] + '.npy'
-            np.save(os.path.join(Dict_rP['dir_segmentation'], contourFile), Contour_cell)
-            np.save(os.path.join(Dict_rP['dir_segmentation'], maskFile), Mask_cell)
+            if Segmentation_Mode == 'cell-contour':
+                TT = range(0, nT, nT//100)
+                img = ufun.load_stack_region(tP, time_indices=TT)
+                Contour_cell, Mask_cell = tbca.make_NbYolkCell_contour_and_mask(
+                    img, tN, Dict_pP['dir_segmentFig'], PixPerUm,
+                    keep_only_largest = True, exclude_on_edges = True,
+                    PLOT = True, SHOWPLOT = False, SAVEPLOT = True
+                    )
+                
+                contourFile = fN + Dict_fSuf['suf_contour'] + '.npy'
+                maskFile = fN + Dict_fSuf['suf_mask'] + '.npy'
+                np.save(os.path.join(Dict_rP['dir_segmentation'], contourFile), Contour_cell)
+                np.save(os.path.join(Dict_rP['dir_segmentation'], maskFile), Mask_cell)
+                
+            elif Segmentation_Mode == 'hand-drawn':
+                shape = [nY, nX]
+                handContourFile = fN + Dict_fSuf['suf_handContour'] + '.txt'
+                hc_df = pd.read_csv(os.path.join(srcDir, handContourFile), sep='\t', names=['x', 'y'])
+                Contour_hand = np.array([hc_df.y.to_numpy(), hc_df.x.to_numpy()]).T
+                Mask_hand = ufun.contour_to_mask(shape, Contour_hand)
+                
+                contourFile = fN + Dict_fSuf['suf_contour'] + '.npy'
+                maskFile = fN + Dict_fSuf['suf_mask'] + '.npy'
+                np.save(os.path.join(Dict_rP['dir_segmentation'], contourFile), Contour_hand)
+                np.save(os.path.join(Dict_rP['dir_segmentation'], maskFile), Mask_hand)
     
     
         #### Run Trackmate
@@ -197,7 +210,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
             print(pm.BRIGHTORANGE + '2. Tracking step' + pm.NORMAL)
             rawTrackName = fN + Dict_fSuf['suf_rawTracks'] + '.xml'
             maskFile = fN + Dict_fSuf['suf_mask'] + '.npy'
-            if Segmentation_Mode == 'cell-contour':
+            if Segmentation_Mode == 'cell-contour' or Segmentation_Mode == 'hand-drawn':
                 Mask_cell = np.load(os.path.join(Dict_rP['dir_segmentation'], maskFile))
             else:
                 Mask_cell = None
@@ -3363,21 +3376,21 @@ dstDir = os.path.join(mainDir, 'SPT_results')
 print(os.listdir(srcDir))
 
 tifNames = [
-    '26-12-01_D2_PostF_16min_C1_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C1_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
     '26-12-01_D2_PostF_16min_C3_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
     '26-12-01_D2_PostF_16min_C4_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-    '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
+    # '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
     ]
 
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
@@ -3399,7 +3412,7 @@ NByolk_track_sequence(
     srcDir, tifNames, df_films_PATH, 
     Dict_fSuf, Dict_rP, Dict_pP, 
     Dict_TrackMate_Settings, 
-    Do_Contours = False, Do_Tracking = True, 
+    Do_Contours = True, Do_Tracking = True, 
     Do_TrackCleaning = True, 
     )
 
