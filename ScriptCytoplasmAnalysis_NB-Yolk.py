@@ -2790,10 +2790,10 @@ dateDir = os.path.join(up.Path_IntraCellTracking, '26-09-30_FastAcq-Channel_Fec_
 srcDir = os.path.join(dateDir, 'D1')
 
 tifNames = [
-    '26-09-30_D1_PreF_C1_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D1_PreF_C1_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     # '26-09-30_D1_PreF_C2_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     # '26-09-30_D1_PreF_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D1_PostF_13min_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D1_PostF_13min_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     ]
 
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
@@ -3127,7 +3127,103 @@ plot_groups_of_smooth_maps(
     MODE = 'Panels_Tpf', PLOTSAVE = True, 
     sigma = 40, k = 400, Ng = 100)
 
+# %%%% Test -> Compute correl
 
+dateDir = os.path.join(up.Path_IntraCellTracking, '26-09-30_FastAcq-Channel_Fec_NB-Yolk')
+srcDir = os.path.join(dateDir, 'D2')
+
+tifNames = [
+    '26-09-30_D2-R_PreF_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PreF_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_4min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_6min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_8min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_12min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_15min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_20min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_25min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_30min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_36min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_40min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_45min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_50min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_53min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_55min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_60min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D2-R_PostF_65min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    ]
+
+tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+fileNames = [fN.split('.')[0] for fN in tifNames]
+
+DF_FILMS = pd.read_csv(df_films_PATH)
+for i in range(len(fileNames)):    
+    tN, fN = tifNames[i], fileNames[i]
+    # tP = tifPaths[i]
+    print(pm.CYAN + f'\nFile {i+1:.0f}/{len(fileNames):.0f} - {fN}' + pm.NORMAL)
+    
+    try:
+        DF_RES = pd.read_csv(os.path.join(RES_DIR, df_res_name + '.csv')).reset_index(drop=True)
+    except:
+        DF_RES = pd.DataFrame({})
+        
+    if ('tN' not in DF_RES.columns) or (tN not in DF_RES['tN'].to_numpy()):
+        DF_RES.loc[len(DF_RES), 'tN'] = tN
+    
+    idx = DF_FILMS[DF_FILMS['tN'] == tN].index[0]
+    PixPerUm = DF_FILMS.loc[idx, 'PixPerUm']
+    FPS = DF_FILMS.loc[idx, 'FPS']
+    # Use_DriftCorrected = DF_FILMS.loc[idx, 'drift_correction']
+    max_Dt_s = DF_FILMS.loc[idx, 'msd_max_Dt_s']
+    # lowDt_upper = DF_FILMS.loc[idx, 'msd_lowDt_upper_s']
+    # highDt_lower = DF_FILMS.loc[idx, 'msd_highDt_lower_s']
+    # pairMSD_Dt_s = DF_FILMS.loc[idx, 'pMsd_max_Dt_s']
+    # pairMSD_dist_th_um = DF_FILMS.loc[idx, 'pMSD_dist_th_um']
+    Nx, Ny = DF_FILMS.loc[idx, 'im_width'], DF_FILMS.loc[idx, 'im_height']
+    xC, yC = DF_FILMS.loc[idx, 'x_center'], DF_FILMS.loc[idx, 'y_center']
+    if np.isnan(xC) or np.isnan(yC):
+        contourPath = os.path.join(Dict_rP['dir_segmentation'], 
+                                   fN + Dict_fSuf['suf_contour'] + '.npy')
+        Contour_cell = np.load(contourPath)
+        [yC, xC] = tbca.get_contour_barycenter(Contour_cell)
+
+    trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
+    df = pd.read_csv(os.path.join(Dict_rP['dir_cleanTracks'], trackName), sep='\t')
+    
+    for PROJ in ['full', 'r', 'theta',]:
+    # PROJ = 'r' # 'full', 'r', 'theta',
+
+        out = tbca.compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
+                                                      tau_s_list     = [0.2, 0.5, 2.0, 5.0, 10.0,],
+                                                      R_bin_edges_um = np.arange(2, 16, 1),
+                                                      projection     = PROJ, # 'full', 'r', 'theta',
+                                                      correct_modes  = True,
+                                                      correct_xy     = True,
+                                                      correct_r      = True,
+                                                      correct_rot    = True,
+                                                      n_ann_modes    = 5,
+                                                      rbar_min_um    = 3.0,
+                                                      R_min_um       = 1.8,
+                                                      null_shift_s   = 30.0,
+                                                      null_match_um  = 1.5,
+                                                      origin_step    = 40)
+        
+        tau_s_arr, R_centers_um, C, rho, C_null, rho_null, M = out
+    
+    
+        out_plot = plot_displacement_correlations(tau_s_arr, R_centers_um, C, rho, C_null,
+                                           projection      = PROJ,
+                                           fit_exp         = True,
+                                           fit_tau_s       = 5,
+                                           SHOWPLOT        = True,
+                                           SAVEPLOT        = True,
+                                           figDir          = Dict_pP['dir_corrCoefs'],
+                                           figName         = fN + f'_{PROJ}_corr2',
+                                           fig_title       = '')
+        
+        fig, axes, fit_results = out_plot
+        xi = fit_results['xi_um']
+        print(Tpf_label2num(fN)//60, xi)
 
 # -----------------------------------------------------------------------------
 # %%% 26-07-29
@@ -3363,45 +3459,72 @@ for i in range(len(df_f)):
     df_f.loc[i, 'tpf_norm'] = tpf_norm
 
 
+# parmList = ['msd_D_highDt', 'msd_k_highDt', 
+#          'contrast_D_highDt']
+# parmNames = [r'$D_{\Delta \tau > 1s}$ (µm²/s)', r'$k_{\Delta \tau > 1s}$', 
+#              r'Anisotropy on $D_{\Delta \tau > 1s}$']
 
-
-metric_T = 'tpf_norm'
-metric_D = 'msd_D_highDt'
-# metric_D = 'contrast_D_highDt'
-normalize = False
+parmList = ['D_highDt_r', 'D_highDt_or', ]
+parmNames = [r'$D_{\Delta \tau > 1s}$ RADIAL (µm²/s)', r'$D_{\Delta \tau > 1s}$ ORTHO (µm²/s)', 
+             ]
 
 fig, ax = plt.subplots(1, 1)
+ax.axhline(0, ls='-', color='dimgray', lw=0.75, alpha=0.75)
+ax.axvline(0, ls='-', color='dimgray', lw=0.75, alpha=0.75)
 ax.axvline(1, ls='-', color='dimgray', lw=0.75, alpha=0.75)
 ax.axvline(2, ls='-', color='dimgray', lw=0.75, alpha=0.75)
 ax.axvline(3, ls='-', color='dimgray', lw=0.75, alpha=0.75)
+i = 0
 
-Mid_groups = df_f.groupby('Mid')
-for mid, df_c in Mid_groups:
-    if 'postF' in df_c['status'].to_numpy():
-        tpf = df_c[metric_T].to_numpy()
-        
-        if normalize:
-            FILTERS_ctrl = [
-                (df_c['tpf'] == 0),
-                ]
-            df_cf = pm.filterDf(df_c, FILTERS_ctrl)
-            D = (df_c[metric_D] / np.median(df_cf[metric_D])).to_numpy()
-        
-        else:
-            D = df_c[metric_D].to_numpy()
-        
-        
-        ax.plot(tpf, D, ls='-', marker='o', label=mid)
+cL = pm.colorList10
 
+for p, pn in zip(parmList, parmNames):
+    j = 0
+    metric_T = 'tpf_norm'
+    metric_D = p
+    metric_D_name = pn
+    # metric_D = 'contrast_D_highDt'
+    normalize = False
+    
+    Mid_groups = df_f.groupby('Mid')
+    for mid, df_c in Mid_groups:
+        if 'postF' in df_c['status'].to_numpy():
+            tpf = df_c[metric_T].to_numpy()
+            
+            if normalize:
+                FILTERS_ctrl = [
+                    (df_c['tpf'] == 0),
+                    ]
+                df_cf = pm.filterDf(df_c, FILTERS_ctrl)
+                D = (df_c[metric_D] / np.median(df_cf[metric_D])).to_numpy()
+            
+            else:
+                D = df_c[metric_D].to_numpy()
+            
+            if i == 0:
+                label = mid
+                ls='-'
+                mfc = cL[j]
+            else:
+                label = ''
+                ls=':'
+                mfc = 'w'
+                
+            ax.plot(tpf, D, ls=ls, color=cL[j], marker='o', label=label, markerfacecolor=mfc)
+            j += 1
+            
+    i += 1
+    
+    
+ax.set_xlabel('Normalized Tpf [AsterCentr | Interphase | Mitosis]')
+ax.set_ylabel(r'$D_{\Delta \tau > 1s}$ RADIAL vs. ORTHO (µm²/s)')
+ax.set_ylim([-0.001, 0.012])
 ax.legend()
 plt.show()
 
 
 
-parmList = ['D_highDt', 'k_highDt', 
-         'contrast_D_highDt', 'contrast_k_highDt']
-parmNames = [r'$D_{\Delta \tau > 1s}$ (µm²/s)', r'$k_{\Delta \tau > 1s}$', 
-             r'Anisotropy on $D_{\Delta \tau > 1s}$', r'Anisotropy on $k_{\Delta \tau > 1s}$']
+
 
 
 
