@@ -64,8 +64,8 @@ Dict_rP = {
     'dir_rawTracks': os.path.join(RES_DIR, 'rawTracks'),
     'dir_cleanTracks': os.path.join(RES_DIR, 'cleanTracks'),
     'dir_msd': os.path.join(RES_DIR, 'MSD'),
-    'dir_pairMsd': os.path.join(RES_DIR, 'pairMSD'),
-    'dir_indivMsd': os.path.join(RES_DIR, 'indivMSD'),
+    'dir_pairMsd': os.path.join(RES_DIR, 'Pair-MSD'),
+    'dir_indivMsd': os.path.join(RES_DIR, 'Indiv-MSD'),
     'dir_ROMsd': os.path.join(RES_DIR, 'RO-MSD'),
     'dir_corrCoefs': os.path.join(RES_DIR, 'Correlations-coefs')
     }
