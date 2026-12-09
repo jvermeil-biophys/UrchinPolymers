@@ -79,8 +79,16 @@ srcDir = os.path.join(mainDir, 'Films')
 dstDir = os.path.join(mainDir, 'SPT_results')
 # Useful line : os.listdir(srcDir)
 
+# print(os.listdir(srcDir))
+
 tifNames = [
-    '60wx_20fps_yolk_8cell_2_CSUF642.ome.tif',
+    '60wx_20fps_yolk_1cell_3_C1_CSU642.ome', 
+    '60wx_20fps_yolk_1cell_3_C2_CSU642.ome', 
+    '60wx_20fps_yolk_1cell_3_C3_CSU642.ome', 
+    '60wx_20fps_yolk_1cell_3_C4_CSU642.ome',
+    # '60wx_20fps_yolk_8cell_2_CSUF642.ome.tif',
+    '60wx_20fps_yolk_blastulal_12_C1_CSU642.ome.tif',
+    '60wx_20fps_yolk_blastulal_12_C2_CSU642.ome',
     ]
 
 
@@ -107,7 +115,7 @@ Dict_TrackMate_Settings = {
 
 # File suffix
 # suffix_squareROI = '_listSquareROIs.json'
-suffix_contour =  '_HandContour'
+suffix_contour =  '_handContour'
 # suffix_mask = '_cellMask.npy'
 suffix_TmTracks = '_TmTracks.xml'
 suffix_PyTracks = '_PyTracks.csv'
@@ -151,7 +159,7 @@ for i in range(len(fileNames)):
             Dict_TrackMate_Settings = Dict_TrackMate_Settings,
             time_indices = None, BoundingRect = BoundingRect, 
             Contour = HandContour, buffer_um = 0.5,
-            VERBOSE = False, PLOT = True, SHOWPLOT = False, SAVEPLOT = True)
+            PLOT = True, SHOWPLOT = False, SAVEPLOT = True)
 
     print(tbA.GREEN + f'\nDone in {time.time()-top:.3f} s' + tbA.NORMAL)
     

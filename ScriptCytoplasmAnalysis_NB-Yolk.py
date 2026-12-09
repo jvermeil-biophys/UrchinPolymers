@@ -353,6 +353,8 @@ def NByolk_msd_compute(tifNames, df_films_path, df_res_name,
             else:
                 trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
                 
+            print(trackName)
+                
             msdName = fN + Dict_fSuf['suf_globalMsd'] + '.csv'
             msdFitsName = fN + Dict_fSuf['suf_globalMsdFits']
             
@@ -1180,7 +1182,7 @@ def import_and_plot_MSD(fileNames, #tifPaths,
         #     trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
         # df = pd.read_csv(os.path.join(dstDir, trackName), sep='\t')
         
-        res_emsd = pd.read_csv(os.path.join(dstDir, msdName), sep='\t')
+        res_emsd = pd.read_csv(os.path.join(Dict_rP['dir_msd'], msdName), sep='\t')
         T, MSD = res_emsd['lagt'], res_emsd['msd']
     
         long_label = '_'.join(fN.split('_')[:-1])
@@ -2987,26 +2989,26 @@ plot_groups_of_smooth_maps(
 #### Paths
 mainDir = os.path.join(up.Path_IntraCellTracking, '26-09-30_FastAcq-Channel_Fec_NB-Yolk')
 srcDir = os.path.join(mainDir, 'D2')
-dstDir = os.path.join(mainDir, 'SPT_Results_2')
+dstDir = os.path.join(mainDir, 'SPT_results')
 tifNames = [
-    # '26-09-30_D2-R_PreF_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PreF_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_4min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_6min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_8min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_12min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_15min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_20min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_25min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_30min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_36min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_40min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_45min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_50min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PreF_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PreF_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_4min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_6min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_8min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_12min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_15min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_20min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_25min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_30min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_36min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_40min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_45min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_50min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     '26-09-30_D2-R_PostF_53min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_55min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_60min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    # '26-09-30_D2-R_PostF_65min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_55min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_60min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-09-30_D2-R_PostF_65min_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     ]
 
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
@@ -3052,8 +3054,10 @@ NByolk_ro_msd_compute(tifNames, df_films_PATH, df_res_name,
 # %%%% Import MSD & plot / Import pairMSD & plot
 
 title = '26-09-30_D2'
-df_diff = import_and_plot_MSD(fileNames, Dict_fSuf, fig_title=title)
-df_diff, df_pairDiff = import_and_plot_pairMSD(fileNames, Dict_fSuf, fig_title=title)
+df_diff = import_and_plot_MSD(fileNames, Dict_fSuf, 
+                              Dict_rP, Dict_pP,
+                              fig_title=title)
+# df_diff, df_pairDiff = import_and_plot_pairMSD(fileNames, Dict_fSuf, fig_title=title)
 
 # for i in plt.get_fignums():
 #     plt.figure(i)
@@ -3365,7 +3369,7 @@ df_diff, df_pairDiff = import_and_plot_pairMSD(fileNames, Dict_fSuf,)
 # -----------------------------------------------------------------------------
 # %%% Joseph's Fixed Cells
 
-# %%%% Settings
+# %%%% Settings - D1
 
 #### Paths
 mainDir = os.path.join(up.Path_IntraCellTracking, '26-12-01_FastAcq_Fixed_NB-Yolk')
@@ -3398,38 +3402,36 @@ tifNames = [
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
 fileNames = [fN.split('.')[0] for fN in tifNames]
 
-# %%%% Settings
+# %%%% Settings - D2
 
-# =============================================================================
-# #### Paths
-# mainDir = os.path.join(up.Path_IntraCellTracking, '26-12-01_FastAcq_Fixed_NB-Yolk')
-# srcDir = os.path.join(mainDir, 'D2_postF')
-# dstDir = os.path.join(mainDir, 'SPT_results')
-# # for f in os.listdir(srcDir):
-# #     print(f)
-# # print(os.listdir(srcDir))
-# 
-# tifNames = [
-#     '26-12-01_D2_PostF_16min_C1_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C3_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C4_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
-#     '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
-#     ]
-# 
-# tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
-# fileNames = [fN.split('.')[0] for fN in tifNames]
-# =============================================================================
+#### Paths
+mainDir = os.path.join(up.Path_IntraCellTracking, '26-12-01_FastAcq_Fixed_NB-Yolk')
+srcDir = os.path.join(mainDir, 'D2_postF')
+dstDir = os.path.join(mainDir, 'SPT_results')
+# for f in os.listdir(srcDir):
+#     print(f)
+# print(os.listdir(srcDir))
+
+tifNames = [
+    '26-12-01_D2_PostF_16min_C1_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C4_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
+    ]
+
+tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+fileNames = [fN.split('.')[0] for fN in tifNames]
 
 # %%%% Run table autofill
 
@@ -3458,6 +3460,66 @@ df_res_name = 'SPT_Results_FixedCells'
 NByolk_msd_compute(tifNames, df_films_PATH, df_res_name,
                     Dict_fSuf, Dict_rP, Dict_pP, 
                     Do_MSD = True, Do_PairMSD = False)
+
+# %%%% Plot
+
+# fileNames = fileNames
+fig_title = ''
+
+  
+fig, ax = plt.subplots(1, 1, figsize=(9, 5))
+ax.set_xscale('log')
+ax.set_yscale('log')
+
+dict_res = {
+    'label'  : [],
+    'D_linear': [],
+    'D_full' : [],
+    'k_full' : [],
+    'D_lowDt': [],
+    'k_lowDt': [],
+    'D_highDt':[],
+    'k_highDt':[],
+    'Tc':[],
+    }
+
+ColorList = list(sns.color_palette("husl", len(fileNames)))
+
+for i in range(len(fileNames)):
+    fN = fileNames[i]
+    # tP = tifPaths[i]
+    
+    msdName = fN + Dict_fSuf['suf_globalMsd'] + '.csv'
+    msdFitsName = fN + Dict_fSuf['suf_globalMsdFits'] + '.json'
+    # if not Use_DriftCorrected:
+    #     trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
+    # else:
+    #     trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+    # df = pd.read_csv(os.path.join(dstDir, trackName), sep='\t')
+    
+    res_emsd = pd.read_csv(os.path.join(Dict_rP['dir_msd'], msdName), sep='\t')
+    T, MSD = res_emsd['lagt'], res_emsd['msd']
+
+    long_label = '_'.join(fN.split('_')[:-1])
+    short_label = '_'.join(fN.split('_')[4:8])
+
+    ax.plot(T, MSD, label=short_label, color=ColorList[i], 
+            marker='o', markersize=3, alpha=0.85)
+    
+Xp1 = np.array([1e-1, 5e-1])
+Xp2 = np.array([1, 2])
+ax.plot(Xp1, 12e-3*Xp1**0.5, color = 'gray', ls=':', label=r'$y \propto x^{1/2}$')
+ax.plot(Xp2, 0.15e-1*Xp2**1, color = 'gray', ls='--', label=r'$y \propto x^{1}$')
+ncols = 1 + (len(fileNames)//18)
+ax.legend(loc='center left', bbox_to_anchor=(1, 0.5), 
+          fontsize=8, ncols=ncols)
+ax.grid()
+ax.set_ylabel('MSD (µm²)')
+ax.set_xlabel(r'$\Delta t$ (s)')
+# ax.set_xlim([0.4e-1, 0.6e1])
+# ax.set_ylim([2e-3, 0.5e0])
+if len(fig_title)>0:
+    fig.suptitle(fig_title)
 
 # -----------------------------------------------------------------------------
 # %% -----
