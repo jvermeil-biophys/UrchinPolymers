@@ -230,41 +230,49 @@ for i in range(len(fileNames)): #len(fileNames)
     
 # %%%% 3. From Tracks in Python format to MSD and pairMSD
 
-def NByolk_msd_compute(tifNames, PixPerUm, FPS, 
-                       max_Dt_s, lowDt_upper, highDt_lower,
-                       Do_MSD = True, Do_PairMSD = False):
+#### Helper fit function
+def fit_Nd_msd(T_axis, MSD_values, iLow, iHigh, 
+               Nd=2, fits_list = ['lin', 'full', 'lowDt', 'highDt', 'lin_highDt']):
+    """
+    Fit the standard set of MSD metrics on a d-D MSD curve.
+    (MSD_1D = 2·D·Δt | MSD_2D = 4·D·Δt).
+    Returns a dict of fit results.
+    """
+    res = {}
+    valid = np.isfinite(MSD_values) & (MSD_values > 0)
+    res_keys = []
+    if 'lin' in fits_list:
+        res_keys += ['D_lin']
+    if 'full' in fits_list:
+        res_keys += ['k_full', 'D_full',]
+    if 'lowDt' in fits_list:
+        res_keys += ['k_lowDt', 'D_lowDt',]
+    if 'highDt' in fits_list:
+        res_keys += ['k_highDt', 'D_highDt']
+    if 'lin_highDt' in fits_list:
+        res_keys += ['D_lin_highDt']
+    if ('highDt' in fits_list) and ('lowDt' in fits_list):
+        res_keys += ['tc']
     
-    fileNames = [fN.split('.')[0] for fN in tifNames]
-    # tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
-    
-    #### Helper fit function
-    def fit_Nd_msd(T_axis, MSD_values, iLow, iHigh, Nd=2):
-        """
-        Fit the standard set of MSD metrics on a d-D MSD curve.
-        (MSD_1D = 2·D·Δt | MSD_2D = 4·D·Δt).
-        Returns a dict of fit results.
-        """
-        res = {}
-        valid = np.isfinite(MSD_values) & (MSD_values > 0)
-        if valid.sum() < 6:
-            for key in ['D_lin', 'k_full', 'D_full',
-                        'k_lowDt', 'D_lowDt',
-                        'D_lin_highDt', 'k_highDt', 'D_highDt', 'tc']:
-                res[key] = np.nan
-            return res
+    if valid.sum() < 6:
+        for key in res_keys:
+            res[key] = np.nan
+        return res
 
-        T   = T_axis[valid]
-        MSD = MSD_values[valid]
-        k_dim = int(2*Nd)
+    T   = T_axis[valid]
+    MSD = MSD_values[valid]
+    k_dim = int(2*Nd)
 
-        # Linear fit – full range
+    # Linear fit – full range
+    if 'lin' in fits_list:
         try:
             parms, _ = tbA.fitLineHuber(T, MSD, with_intercept=False)
             res['D_lin'] = parms[0] / k_dim
         except Exception:
             res['D_lin'] = np.nan
 
-        # Log-log fit – full range
+    # Log-log fit – full range
+    if 'full' in fits_list:
         try:
             parms, _ = tbA.fitLineHuber(np.log(T), np.log(MSD), with_intercept=True)
             b, a = parms
@@ -273,7 +281,8 @@ def NByolk_msd_compute(tifNames, PixPerUm, FPS,
         except Exception:
             res['k_full'] = res['D_full'] = np.nan
 
-        # Log-log fit – low-Δt range
+    # Log-log fit – low-Δt range
+    if 'lowDt' in fits_list:
         valid_low = np.isfinite(MSD_values[:iLow]) & (MSD_values[:iLow] > 0)
         T_low, MSD_low = T_axis[:iLow][valid_low], MSD_values[:iLow][valid_low]
         if len(T_low) >= 3:
@@ -289,7 +298,8 @@ def NByolk_msd_compute(tifNames, PixPerUm, FPS,
         else:
             res['k_lowDt'] = res['D_lowDt'] = np.nan
 
-        # Linear + log-log fits – high-Δt range
+    # Linear + log-log fits – high-Δt range
+    if 'highDt' in fits_list:
         valid_high = np.isfinite(MSD_values[iHigh:]) & (MSD_values[iHigh:] > 0)
         T_high, MSD_high = T_axis[iHigh:][valid_high], MSD_values[iHigh:][valid_high]
         if len(T_high) >= 6:
@@ -310,15 +320,25 @@ def NByolk_msd_compute(tifNames, PixPerUm, FPS,
         else:
             res['D_lin_highDt'] = res['k_highDt'] = res['D_highDt'] = np.nan
 
-        # Cross-over time
+    # Cross-over time
+    if ('highDt' in fits_list) and ('lowDt' in fits_list):
         try:
             res['tc'] = (res['D_lowDt'] / res['D_highDt']) ** \
                         (1 / (res['k_highDt'] - res['k_lowDt']))
         except Exception:
             res['tc'] = np.nan
 
-        return(res)
-    #### END Helper fit function
+    return(res)
+#### END Helper fit function
+
+def NByolk_msd_compute(tifNames, dstDir, PixPerUm, FPS, 
+                       max_Dt_s, lowDt_upper, highDt_lower,
+                       Do_MSD = True, Do_PairMSD = False):
+    
+    fileNames = [fN.split('.')[0] for fN in tifNames]
+    # tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+    
+    
     
     #### Helper plot function
     def plot_MSD(data_MSD):    

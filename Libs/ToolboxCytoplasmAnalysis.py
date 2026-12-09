@@ -1147,6 +1147,151 @@ def measure_and_correct_global_modes(df, fN, PixPerUm, FPS, xC, yC,
     return(dict_qc, df_corr)
 
 
+#### Add intensity column to tracking DataFrame
+
+# For each row (particle, frame), reads the median pixel intensity in a disc
+# of diameter N pixels centred on (x, y) from a multi-page TIFF film.
+#
+# Strategy (efficient)
+# --------------------
+# 1. Build the disc offset mask ONCE (shape: n_disc_pixels × 2).
+# 2. Loop over unique frames (2000 iterations).
+# 3. For each frame, load one TIFF page, then gather all disc patches for all
+#    particles in that frame in a single fancy-index operation:
+#      patches[n_particles, n_disc_pixels] = frame_img[y_indices, x_indices]
+# 4. Take np.median over axis=1 → one value per particle.
+#
+# Memory footprint per frame: 1 page (1000×1000 uint16 ≈ 2 MB) +
+#   patches array (1000 particles × ~N² pixels × 2 bytes).
+# For N=7: patches ≈ 1000 × 37 × 2 = 74 kB — negligible.
+
+
+def build_disc_offsets(N):
+    """
+    Return (dy, dx) integer offset arrays for all pixels inside a disc of
+    diameter N (odd integer).  The disc is defined as the set of pixels whose
+    centre is strictly within radius N/2 of the origin.
+
+    Parameters
+    ----------
+    N : int, odd.  Diameter of the disc in pixels.
+
+    Returns
+    -------
+    dy, dx : 1-D integer arrays of length n_disc_pixels.
+    """
+    if N % 2 == 0:
+        raise ValueError(f'N must be odd, got {N}.')
+    r = N // 2
+    gy, gx = np.mgrid[-r:r+1, -r:r+1]  # (N, N) grids
+    inside  = (gy**2 + gx**2) <= r**2  # hard binary disc
+    return gy[inside].astype(np.int32), gx[inside].astype(np.int32)
+
+
+def add_intensity_column(df, tiff_path, N,
+                          x_col='x', y_col='y', frame_col='frame',
+                          out_col='intensity'):
+    """
+    Add a median-disc-intensity column to a tracking DataFrame.
+
+    Parameters
+    ----------
+    df        : DataFrame with at least [frame_col, x_col, y_col] columns.
+                Positions are assumed to be in pixels (floats are rounded to
+                nearest integer for the disc centre).
+    tiff_path : path to the multi-page TIFF film, shape (nT, nY, nX).
+    N         : disc diameter in pixels (odd integer).
+    x_col     : column name for x position (default 'x').
+    y_col     : column name for y position (default 'y').
+    frame_col : column name for frame index (default 'frame').
+    out_col   : name of the new intensity column (default 'intensity').
+
+    Returns
+    -------
+    df : input DataFrame with an added column out_col (float32).
+         Row order is preserved.
+    """
+    import tifffile
+
+    dy_off, dx_off = build_disc_offsets(N)   # shape (n_disc,)
+
+    # Pre-allocate output aligned with df's index
+    intensity = np.full(len(df), np.nan, dtype=np.float32)
+
+    # Sort index by frame for sequential TIFF page access
+    # (keeps the original index so we can write back to the right rows)
+    df_sorted = df.reset_index(drop=False)   # preserves original index as column
+    df_sorted = df_sorted.sort_values(frame_col)
+
+    # Group row positions by frame
+    frame_groups = df_sorted.groupby(frame_col, sort=True)
+    unique_frames = sorted(frame_groups.groups.keys())
+
+    # Open TIFF once; tifffile.TiffFile lets us read individual pages without
+    # loading the whole stack into memory.
+    with tifffile.TiffFile(tiff_path) as tif:
+        pages = tif.pages   # zero-indexed
+
+        for frame_id in unique_frames:
+            group = frame_groups.get_group(frame_id)
+
+            # Load one frame (page).
+            # frame_id in the tracking file is 1-indexed by convention; adjust here.
+            page_idx = int(frame_id) - 1   # change to frame_id if already 0-indexed
+            img = pages[page_idx].asarray()  # shape (nY, nX)
+            nY, nX = img.shape
+
+            # Particle centres rounded to nearest pixel
+            cx = np.round(group[x_col].values).astype(np.int32)  # shape (n_part,)
+            cy = np.round(group[y_col].values).astype(np.int32)
+
+            # Build all sample indices in one vectorised operation:
+            # yi[n_part, n_disc] = cy[:, None] + dy_off[None, :]
+            yi = cy[:, None] + dy_off[None, :]  # (n_part, n_disc)
+            xi = cx[:, None] + dx_off[None, :]  # (n_part, n_disc)
+
+            # Clip to image boundaries (safe fallback; should rarely trigger
+            # if edge particles are excluded from tracking as stated)
+            yi = np.clip(yi, 0, nY - 1)
+            xi = np.clip(xi, 0, nX - 1)
+
+            # Gather pixel values: one row per particle, one column per disc pixel
+            patches = img[yi, xi]            # (n_part, n_disc), dtype = image dtype
+
+            # Median over disc pixels for each particle
+            med = np.median(patches, axis=1).astype(np.float32)  # (n_part,)
+
+            # Write back using the original DataFrame index
+            orig_idx = group['index'].values   # original index before reset
+            intensity[orig_idx] = med
+
+    df = df.copy()
+    df[out_col] = intensity
+    return df
+
+
+# ---- Example usage ----------------------------------------------------------
+# if __name__ == '__main__':
+#     import os, time
+
+#     # Paths — adapt to your setup
+#     tiff_path   = r'path\to\your\film.tif'
+#     tracks_path = r'path\to\your\tracks.csv'
+#     out_path    = r'path\to\your\tracks_with_intensity.csv'
+#     N           = 7    # disc diameter in pixels (must be odd)
+
+#     df = pd.read_csv(tracks_path, sep='\t')
+#     print(f'Loaded {len(df):,} rows, {df["particle"].nunique()} particles')
+
+#     t0  = time.time()
+#     df2 = add_intensity_column(df, tiff_path, N)
+#     print(f'Done in {time.time()-t0:.1f}s')
+#     print(df2[['frame', 'particle', 'x', 'y', 'intensity']].head(10))
+
+#     df2.to_csv(out_path, sep='\t', index=False)
+#     print(f'Saved to {out_path}')
+
+
 # %%%% Pairwise MSD
 
 def tri_to_short_edges(tri, points, thresh_d):
