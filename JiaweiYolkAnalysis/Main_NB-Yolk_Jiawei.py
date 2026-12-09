@@ -123,6 +123,8 @@ suffix_TmTracks = '_TmTracks.xml'
 suffix_PyTracks = '_PyTracks.csv'
 suffix_DriftCorr = '_XYdrift.txt'
 suffix_PyTracks_DriftCorr = '_PyTracks_DC.csv'
+suffix_Msd = '_MSD.csv'
+suffix_pMsd = '_pMSD.csv'
 
 
 # %%% Step-by-step pipeline
@@ -331,59 +333,61 @@ def fit_Nd_msd(T_axis, MSD_values, iLow, iHigh,
     return(res)
 #### END Helper fit function
 
-def NByolk_msd_compute(tifNames, dstDir, PixPerUm, FPS, 
+
+#### Helper plot function
+def plot_MSD(data_MSD):    
+    fig, ax = plt.subplots(1, 1, figsize=(7, 5), layout='constrained')
+    ax.set_xscale('log')
+    ax.set_yscale('log')
+    
+    Roi_idx = data_MSD['Roi_idx']
+
+    ColorList = list(sns.color_palette("husl", len(Roi_idx)))
+    
+    for i in range(len(Roi_idx)):
+        idx = Roi_idx[i]
+        T, MSD = data_MSD['T'][i], data_MSD['MSD'][i]
+        res_fit = data_MSD['res_fit'][i]
+    
+        ax.plot(T, MSD, label=f'ROI_{idx:.0f}', color=ColorList[i], 
+                marker='o', markersize=3, alpha=0.85)
+        
+        D_linear = res_fit['D_lin']
+        D_linear_highDt = res_fit['D_lin_highDt']
+        k_full = res_fit['k_full']
+        D_full = res_fit['D_full']
+        k_lowDt = res_fit['k_lowDt']
+        D_lowDt = res_fit['D_lowDt']
+        k_highDt = res_fit['k_highDt']
+        D_highDt = res_fit['D_highDt']
+        
+        Tc = (D_lowDt/D_highDt)**(1/(k_highDt-k_lowDt))
+        
+    Xp1 = np.array([1e-1, 5e-1])
+    Xp2 = np.array([1, 2])
+    ax.plot(Xp1, 10e-3*Xp1**0.5, color = 'gray', ls=':', label=r'$y \propto x^{1/2}$')
+    ax.plot(Xp2, 0.15e-1*Xp2**1, color = 'gray', ls='--', label=r'$y \propto x^{1}$')
+    ncols = 1 + (len(fileNames)//18)
+    ax.legend(loc='center left', bbox_to_anchor=(1, 0.5), 
+              fontsize=8, ncols=ncols)
+    ax.grid()
+    ax.set_ylabel('MSD (µm²)')
+    ax.set_xlabel(r'$\Delta t$ (s)')
+    # ax.set_xlim([0.4e-1, 0.6e1])
+    # ax.set_ylim([2e-3, 0.5e0])
+    
+    plt.show()
+#### END Helper plot function
+
+def NByolk_msd_compute(tifNames, dstDir, res_file_path,
+                       PixPerUm, FPS, 
                        max_Dt_s, lowDt_upper, highDt_lower,
                        Do_MSD = True, Do_PairMSD = False):
     
     fileNames = [fN.split('.')[0] for fN in tifNames]
     # tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
     
-    
-    
-    #### Helper plot function
-    def plot_MSD(data_MSD):    
-        fig, ax = plt.subplots(1, 1, figsize=(7, 5), layout='constrained')
-        ax.set_xscale('log')
-        ax.set_yscale('log')
-        
-        Roi_idx = data_MSD['Roi_idx']
-    
-        ColorList = list(sns.color_palette("husl", len(Roi_idx)))
-        
-        for i in range(len(Roi_idx)):
-            idx = Roi_idx[i]
-            T, MSD = data_MSD['T'][i], data_MSD['MSD'][i]
-            res_fit = data_MSD['res_fit'][i]
-        
-            ax.plot(T, MSD, label=f'ROI_{idx:.0f}', color=ColorList[i], 
-                    marker='o', markersize=3, alpha=0.85)
-            
-            D_linear = res_fit['D_lin']
-            D_linear_highDt = res_fit['D_lin_highDt']
-            k_full = res_fit['k_full']
-            D_full = res_fit['D_full']
-            k_lowDt = res_fit['k_lowDt']
-            D_lowDt = res_fit['D_lowDt']
-            k_highDt = res_fit['k_highDt']
-            D_highDt = res_fit['D_highDt']
-            
-            Tc = (D_lowDt/D_highDt)**(1/(k_highDt-k_lowDt))
-            
-        Xp1 = np.array([1e-1, 5e-1])
-        Xp2 = np.array([1, 2])
-        ax.plot(Xp1, 10e-3*Xp1**0.5, color = 'gray', ls=':', label=r'$y \propto x^{1/2}$')
-        ax.plot(Xp2, 0.15e-1*Xp2**1, color = 'gray', ls='--', label=r'$y \propto x^{1}$')
-        ncols = 1 + (len(fileNames)//18)
-        ax.legend(loc='center left', bbox_to_anchor=(1, 0.5), 
-                  fontsize=8, ncols=ncols)
-        ax.grid()
-        ax.set_ylabel('MSD (µm²)')
-        ax.set_xlabel(r'$\Delta t$ (s)')
-        # ax.set_xlim([0.4e-1, 0.6e1])
-        # ax.set_ylim([2e-3, 0.5e0])
-        
-        plt.show()
-    #### END Helper plot function
+    fits_list = ['lin', 'full', 'lowDt', 'highDt', 'lin_highDt']
     
     for i in range(len(fileNames)):
         tN, fN = tifNames[i], fileNames[i]
