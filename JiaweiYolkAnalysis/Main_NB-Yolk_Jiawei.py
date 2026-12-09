@@ -69,7 +69,9 @@ Path_IntraCellTracking = ".//Test_Dataset"
 # These can be ran on the test dataset
 
 # Path_IntraCellTracking = "F://IntraCellTracking//Jiawei_Yolk//"
-Path_IntraCellTracking = os.path.join('F:', 'IntraCellTracking', 'Jiawei_Yolk')
+# Path_IntraCellTracking = os.path.join('F:', 'IntraCellTracking', 'Jiawei_Yolk')
+Path_IntraCellTracking = os.path.join(r'C:\Users', 'Joseph', 'Desktop', 'IntraCellTracking', 'Jiawei_Yolk')
+# C:\Users\Joseph\Desktop\IntraCellTracking\Jiawei_Yolk
 
 # %%% Paths & Settings
 
@@ -82,13 +84,13 @@ dstDir = os.path.join(mainDir, 'SPT_results')
 # print(os.listdir(srcDir))
 
 tifNames = [
-    '60wx_20fps_yolk_1cell_3_C1_CSU642.ome', 
-    '60wx_20fps_yolk_1cell_3_C2_CSU642.ome', 
-    '60wx_20fps_yolk_1cell_3_C3_CSU642.ome', 
-    '60wx_20fps_yolk_1cell_3_C4_CSU642.ome',
+    # '60wx_20fps_yolk_1cell_3_C1_CSU642.ome', 
+    # '60wx_20fps_yolk_1cell_3_C2_CSU642.ome', 
+    # '60wx_20fps_yolk_1cell_3_C3_CSU642.ome', 
+    # '60wx_20fps_yolk_1cell_3_C4_CSU642.ome',
     # '60wx_20fps_yolk_8cell_2_CSUF642.ome.tif',
     '60wx_20fps_yolk_blastulal_12_C1_CSU642.ome.tif',
-    '60wx_20fps_yolk_blastulal_12_C2_CSU642.ome',
+    # '60wx_20fps_yolk_blastulal_12_C2_CSU642.ome',
     ]
 
 
@@ -212,7 +214,7 @@ for i in range(len(fileNames)): #len(fileNames)
         df2, Dxy_corr = tbA.correct_drift_in_Tracks(
             df, fN_roi, tP, dstDir, PixPerUm, FPS, 
             PLOT = True, SHOWPLOT = False, SAVEPLOT = True, 
-            export_image = True, BoundingRect = BoundingRect,
+            export_image = False, BoundingRect = BoundingRect,
             )
         
         driftArrayName = fN_roi + suffix_DriftCorr

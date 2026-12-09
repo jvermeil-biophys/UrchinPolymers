@@ -54,10 +54,15 @@ from scipy.signal import savgol_filter
 # Path_Fiji =  
 # Path_JAVA_HOME =  
 
-# For Joseph
-Path_Fiji = "C:\\Users\\Utilisateur\\Desktop\\Fiji-stable.app"
-Path_JAVA_HOME = "C:\\Users\\Utilisateur\\miniforge3\\envs\\pyimagej-env\\Library\\lib\\jvm"
-
+# For Joseph - IJM & LJP
+COMPUTERNAME = os.environ['COMPUTERNAME']
+if COMPUTERNAME == 'MINC05': 
+    Path_Fiji = "C:\\Users\\Utilisateur\\Desktop\\Fiji-stable.app"
+    Path_JAVA_HOME = "C:\\Users\\Utilisateur\\miniforge3\\envs\\pyimagej-env\\Library\\lib\\jvm"
+if COMPUTERNAME == 'DESKTOP-9J5NPMO':
+    Path_Fiji = "C:\\Users\\Joseph\\Desktop\\Fiji-stable.app"
+    Path_JAVA_HOME = "C:\\Users\\Joseph\\miniforge3\\envs\\spyder-env\\Library\\lib\\jvm"
+    
 os.environ["JAVA_HOME"] = Path_JAVA_HOME
 
 import imagej
@@ -833,7 +838,7 @@ def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS,
         ax.grid()
         ax = axes[3]
         ax.set_aspect('equal', adjustable='box')
-        ax.plot(dx_eg, dy_eg, 'k-')
+        ax.plot(dx_eg-dx_eg[0], dy_eg-dy_eg[0], 'k-')
         ax.grid()
         ax = axes[4]
         ax.set_aspect('equal', adjustable='box')
