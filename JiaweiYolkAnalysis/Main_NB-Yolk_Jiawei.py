@@ -62,7 +62,455 @@ Path_IntraCellTracking = ".//Test_Dataset"
 
 
 
+# %% EXAMPLE V2
+# These can be ran on the test dataset
 
+# %%% New helper functions
+
+def find_files(mainDir, list_target_strings, list_excluded_strings):
+    """
+    Recursively search mainDir and return the paths of all files (not directories)
+    whose full path contains ALL strings of list_target_strings 
+    and NONE of list_excluded_strings.
+ 
+    The check is case-sensitive and applies to the full path
+    (folders + file name), not to the content of the files.
+    """
+    list_file_paths = []
+ 
+    for root, dirs, files in os.walk(mainDir):
+        for name in files:
+            file_path = os.path.join(root, name)
+            # print(file_path)
+            if all(s in file_path for s in list_target_strings) and \
+               not any(s in file_path for s in list_excluded_strings):
+                list_file_paths.append(file_path)
+ 
+    return list_file_paths
+
+def get_source_tifs_path(mainDir, lts=[], les=[]):
+    DEFAULT_lts = ['.ome', 'yolk']
+    lts = DEFAULT_lts + lts
+    list_file_paths = find_files(mainDir, lts, les)
+    return list_file_paths
+
+def get_TrackMate_tracks_path(mainDir, lts=[], les=[]):
+    DEFAULT_lts = ['_TmTracks.xml']
+    lts = DEFAULT_lts + lts
+    list_file_paths = find_files(mainDir, lts, les)
+    return list_file_paths
+
+def get_roi_number_in_file_name(fileName):
+    l = fileName.split('_')
+    for s in l[::-1]:
+        if 'roi' in s:
+            return int(s.split('-')[-1])
+    return None
+
+def fit_Nd_msd(T_axis, MSD_values, iLow, iHigh, 
+               Nd=2, fits_list = ['lin', 'full', 'lowDt', 'highDt', 'lin_highDt']):
+    """
+    Fit the standard set of MSD metrics on a d-D MSD curve.
+    (MSD_1D = 2·D·Δt | MSD_2D = 4·D·Δt).
+    Returns a dict of fit results.
+    """
+    res = {}
+    valid = np.isfinite(MSD_values) & (MSD_values > 0)
+    res_keys = []
+    if 'lin' in fits_list:
+        res_keys += ['D_lin']
+    if 'full' in fits_list:
+        res_keys += ['k_full', 'D_full',]
+    if 'lowDt' in fits_list:
+        res_keys += ['k_lowDt', 'D_lowDt',]
+    if 'highDt' in fits_list:
+        res_keys += ['k_highDt', 'D_highDt']
+    if 'lin_highDt' in fits_list:
+        res_keys += ['D_lin_highDt']
+    if ('highDt' in fits_list) and ('lowDt' in fits_list):
+        res_keys += ['tc']
+    
+    if valid.sum() < 6:
+        for key in res_keys:
+            res[key] = np.nan
+        return res
+
+    T   = T_axis[valid]
+    MSD = MSD_values[valid]
+    k_dim = int(2*Nd)
+
+    # Linear fit – full range
+    if 'lin' in fits_list:
+        try:
+            parms, _ = tbA.fitLineHuber(T, MSD, with_intercept=False)
+            res['D_lin'] = parms[0] / k_dim
+        except Exception:
+            res['D_lin'] = np.nan
+
+    # Log-log fit – full range
+    if 'full' in fits_list:
+        try:
+            parms, _ = tbA.fitLineHuber(np.log(T), np.log(MSD), with_intercept=True)
+            b, a = parms
+            res['k_full'] = a
+            res['D_full'] = np.exp(b) / k_dim
+        except Exception:
+            res['k_full'] = res['D_full'] = np.nan
+
+    # Log-log fit – low-Δt range
+    if 'lowDt' in fits_list:
+        valid_low = np.isfinite(MSD_values[:iLow]) & (MSD_values[:iLow] > 0)
+        T_low, MSD_low = T_axis[:iLow][valid_low], MSD_values[:iLow][valid_low]
+        if len(T_low) >= 3:
+            try:
+                # parms, _ = ufun.fitLineHuber(np.log(T_low), np.log(MSD_low), with_intercept=True)
+                # b, a = parms
+                parms = np.polyfit(np.log(T_low), np.log(MSD_low), 1)
+                a, b = parms
+                res['k_lowDt'] = a
+                res['D_lowDt'] = np.exp(b) / k_dim
+            except Exception:
+                res['k_lowDt'] = res['D_lowDt'] = np.nan
+        else:
+            res['k_lowDt'] = res['D_lowDt'] = np.nan
+
+    # Linear + log-log fits – high-Δt range
+    if 'highDt' in fits_list:
+        valid_high = np.isfinite(MSD_values[iHigh:]) & (MSD_values[iHigh:] > 0)
+        T_high, MSD_high = T_axis[iHigh:][valid_high], MSD_values[iHigh:][valid_high]
+        if len(T_high) >= 6:
+            try:
+                parms, _ = tbA.fitLineHuber(T_high, MSD_high, with_intercept=False)
+                res['D_lin_highDt'] = parms[0] / k_dim
+            except Exception:
+                res['D_lin_highDt'] = np.nan
+            try:
+                # parms, _ = ufun.fitLineHuber(np.log(T_high), np.log(MSD_high), with_intercept=True)
+                # b, a = parms
+                parms = np.polyfit(np.log(T_high), np.log(MSD_high), 1)
+                a, b = parms
+                res['k_highDt'] = a
+                res['D_highDt'] = np.exp(b) / k_dim
+            except Exception:
+                res['k_highDt'] = res['D_highDt'] = np.nan
+        else:
+            res['D_lin_highDt'] = res['k_highDt'] = res['D_highDt'] = np.nan
+
+    # Cross-over time
+    if ('highDt' in fits_list) and ('lowDt' in fits_list):
+        try:
+            res['tc'] = (res['D_lowDt'] / res['D_highDt']) ** \
+                        (1 / (res['k_highDt'] - res['k_lowDt']))
+        except Exception:
+            res['tc'] = np.nan
+
+    return(res)
+
+# %%% Settings & Paths
+
+#### Image properties
+UmPerPix = tbA.UmPerPix_60X_W1
+PixPerUm = 1/UmPerPix
+FPS = 10
+
+
+#### File suffix
+# suffix_squareROI = '_listSquareROIs.json'
+suffix_contour =  '_contour.txt'
+# suffix_mask = '_cellMask.npy'
+suffix_TmTracks = '_TmTracks.xml'
+suffix_PyTracks = '_PyTracks.csv'
+suffix_DriftCorr = '_XYdrift.txt'
+suffix_PyTracks_DriftCorr = '_PyTracks_DC.csv'
+suffix_Msd = '_MSD.csv'
+suffix_pMsd = '_pMSD.csv'
+
+#### Paths
+Path_IntraCellTracking = os.path.join(r'F:\IntraCellTracking', 'Jiawei_Yolk')
+# Path_IntraCellTracking = os.path.join(r'C:\Users', 'Joseph', 'Desktop', 'IntraCellTracking', 'Jiawei_Yolk')
+
+
+
+# %%% Step-by-step pipeline
+   
+
+# %%%% 1. Run Trackmate
+
+# %%%%% Parameters for TrackMate
+Dict_TrackMate_Settings = {
+    'RADIUS_UM' : 0.8, 
+    'THRESH_SPOT_QLT' : 0.25,
+    'THRESH_LINK_UM' : 0.25, 
+    'THRESH_MIN_DURATION' : 30,
+    }
+
+# %%%%% Paths for TrackMate
+
+
+mainDir = os.path.join(Path_IntraCellTracking, 'Example - Copie')
+test = os.path.isdir(mainDir)
+if not test:
+    print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
+
+
+list_target_strings = []
+list_excluded_strings = []
+tifPaths = get_source_tifs_path(mainDir, 
+                                lts=list_target_strings, 
+                                les=list_excluded_strings)
+tifNames = [os.path.split(tP)[1] for tP in tifPaths]
+fileNames = [fN.split('.')[0] for fN in tifNames]
+
+for tP in tifPaths:
+    test = os.path.isfile(tP)
+    if not test:
+        print(tbA.RED + f'Error: {tP} does not exist' + tbA.NORMAL)
+        
+print(tifNames)
+
+# %%%%% Run TrackMate
+
+print(tbA.BRIGHTORANGE + '\n\n2. Running Trackmate' + tbA.NORMAL)
+for i in range(len(fileNames)):
+    tP, fN = tifPaths[i], fileNames[i]
+    
+    top = time.time()
+    print(tbA.CYAN + f'\nFile {i+1:.0f}/{len(fileNames):.0f} - {fN}...' + tbA.NORMAL)
+    
+    tifDir, _ = os.path.split(tP)
+    dstDir = tifDir
+    plotDir = os.path.join(tifDir, 'plots')
+    listFiles = os.listdir(tifDir)
+    listContourFiles = [f for f in listFiles if \
+                            ((suffix_contour in f) and (fN in f))]
+    if len(listContourFiles) == 0:
+        print(tbA.RED + f'Error: No hand-drawn contours found for {fN}' + tbA.NORMAL)
+        continue
+    
+    for cf in listContourFiles:
+        idx_contour = get_roi_number_in_file_name(cf)
+        print(tbA.BLUE + f'\nTracking within contour {idx_contour:.0f}/{len(listContourFiles):.0f}...' + tbA.NORMAL)
+        df_c = pd.read_csv(os.path.join(tifDir, cf), sep='\t', names=['x', 'y'])
+        x0, x1 = np.min(df_c.x), np.max(df_c.x)
+        y0, y1 = np.min(df_c.y), np.max(df_c.y)
+        BoundingRect = [[y0, x0], [y1, x1]]
+        HandContour = np.array([df_c.y.to_numpy(), df_c.x.to_numpy()]).T
+        
+        rawTrackName = fN + f'_roi-{idx_contour:.0f}' + suffix_TmTracks
+        
+        tbT.pretreat_and_track_NbYolk(
+            tP, rawTrackName, dstDir, PixPerUm, 
+            Dict_TrackMate_Settings = Dict_TrackMate_Settings,
+            time_indices = None, BoundingRect = BoundingRect, 
+            Contour = HandContour, buffer_um = 0.5,
+            PLOT = True, SHOWPLOT = False, 
+            SAVEPLOT = True, DIRPLOT = plotDir)
+
+    print(tbA.GREEN + f'\nDone in {time.time()-top:.3f} s' + tbA.NORMAL)
+    
+
+# %%%% 2. From Tracks in Trackmate format to Python format 
+# -> Use it to compute drift
+# -> Select the tracks from ROI if necessary
+
+# %%%%% Parameters
+
+EXPORT_DRIFT_CORRECTED_IMAGE = False
+
+# %%%%% Paths of raw tracks
+
+mainDir = os.path.join(Path_IntraCellTracking, 'Example - Copie')
+test = os.path.isdir(mainDir)
+if not test:
+    print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
+
+
+list_target_strings = []
+list_excluded_strings = []
+
+TmTracksPaths = get_TrackMate_tracks_path(mainDir, 
+                                     lts=list_target_strings, 
+                                     les=list_excluded_strings)
+TmTracksNames = [os.path.split(tP)[1] for tP in TmTracksPaths]
+roiFileNames = ['_'.join(fN.split('_')[:-1]) for fN in TmTracksNames]
+
+for ttP in TmTracksPaths:
+    test = os.path.isfile(ttP)
+    if not test:
+        print(tbA.RED + f'Error: {ttP} does not exist' + tbA.NORMAL)
+        
+print(TmTracksNames)
+
+
+# %%%%% Run the analysis
+
+print(tbA.BRIGHTORANGE + '\n\n2. Tracks formatting step\n' + tbA.NORMAL)
+for i in range(len(TmTracksPaths)): #len(fileNames)
+    # Set paths
+    ttP, ttN, fN = TmTracksPaths[i], TmTracksNames[i], roiFileNames[i]
+    dirPath, _ = os.path.split(ttP)
+    
+    tP = get_source_tifs_path(dirPath, lts=['_'.join(fN.split('_')[:-1])], les=[])[0]
+    _, tN = os.path.split(tP)
+    
+    cf = fN + suffix_contour
+    idx_contour = get_roi_number_in_file_name(cf)
+    
+    dstDir = dirPath
+    plotDir = os.path.join(dstDir, 'plots')
+    PyTracksName = fN + suffix_PyTracks
+    
+    print(tbA.CYAN + f'File {i+1:.0f}/{len(TmTracksPaths):.0f} - {fN}...' + tbA.NORMAL)
+    top = time.time()
+    
+    
+    df_c = pd.read_csv(os.path.join(dirPath, cf), sep='\t', names=['x', 'y'])
+    x0, x1 = np.min(df_c.x), np.max(df_c.x)
+    y0, y1 = np.min(df_c.y), np.max(df_c.y)
+    BoundingRect = [[y0, x0], [y1, x1]]
+    HandContour = np.array([df_c.y.to_numpy(), df_c.x.to_numpy()]).T
+    
+    TmTracks = tbA.import_TrackMate_tracks(os.path.join(dirPath, ttN))
+    
+    print(tbA.ORANGE + '1. Making clean tracks' + tbA.NORMAL)
+    # img_0 = tbA.load_stack_region(tP, time_indices=[0])[0]
+    df = tbA.rawTracks_2_cleanTracks(
+        TmTracks, dstDir, PyTracksName,
+        HandContour, PixPerUm,
+        edge_buffer_cutoff_um = 0, nPoints_cuttoff = 30,
+        # RefImg = img_0, 
+        # PLOT = False, SHOWPLOT = False, SAVEPLOT = False, DIRPLOT = plotDir,
+        )
+    
+    print(tbA.ORANGE + '2. Correcting Drift' + tbA.NORMAL)
+    df2, Dxy_corr = tbA.correct_drift_in_Tracks(
+        df, fN, tP, dstDir, PixPerUm, FPS, 
+        PLOT = True, SHOWPLOT = False, SAVEPLOT = True, DIRPLOT = plotDir, 
+        export_image = EXPORT_DRIFT_CORRECTED_IMAGE, 
+        BoundingRect = BoundingRect,
+        )
+    
+    driftArrayName = fN + suffix_DriftCorr
+    np.savetxt(os.path.join(dstDir, driftArrayName), Dxy_corr)
+    
+    dcTrackName = fN + suffix_PyTracks_DriftCorr
+    df2.to_csv(os.path.join(dstDir, dcTrackName), sep='\t')
+        
+    print(tbA.GREEN + f'Done in {time.time()-top:.3f} s' + tbA.NORMAL)
+    print('\n')
+
+
+    
+# %%%% 3. From Tracks in Python format to MSD and pairMSD
+
+# %%%%% Parameters
+
+max_Dt_s = 10
+lowDt_upper = 0.5
+highDt_lower = 1.0
+
+
+# %%%%% Paths
+
+mainDir = os.path.join(Path_IntraCellTracking, 'Example - Copie')
+test = os.path.isdir(mainDir)
+if not test:
+    print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
+    
+df_MSDfits_file = 'Results_MSDfits.csv'
+df_MSDfits_path = os.path.join(mainDir, df_MSDfits_file)
+
+list_target_strings = ['PyTracks_DC.csv']
+list_excluded_strings = []
+
+PyTracksPaths = find_files(mainDir, list_target_strings, list_excluded_strings)
+PyTracksNames = [os.path.split(tP)[1] for tP in PyTracksPaths]
+roiFileNames = ['_'.join(fN.split('_')[:-2]) for fN in PyTracksNames]
+
+for ptP in PyTracksPaths:
+    test = os.path.isfile(ptP)
+    if not test:
+        print(tbA.RED + f'Error: {ptP} does not exist' + tbA.NORMAL)
+        
+print(PyTracksNames)
+
+
+# %%%%% Run MSD analysis
+
+# (tifNames, dstDir, res_file_path,
+# PixPerUm, FPS, 
+# max_Dt_s, lowDt_upper, highDt_lower,
+# Do_MSD = True, Do_PairMSD = False):
+    
+# fileNames = [fN.split('.')[0] for fN in tifNames]
+# tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+
+fits_rows = {}
+fits_list = ['lin', 'full', 'lowDt', 'highDt', 'lin_highDt']
+
+for i in range(len(PyTracksPaths)):
+    # Set paths
+    ptP, ptN, fN = PyTracksPaths[i], PyTracksNames[i], roiFileNames[i]
+    dirPath, _ = os.path.split(ptP)
+    
+    tP = get_source_tifs_path(dirPath, lts=['_'.join(fN.split('_')[:-1])], les=[])[0]
+    _, tN = os.path.split(tP)
+    
+    cf = fN + suffix_contour
+    idx_contour = get_roi_number_in_file_name(cf)
+    
+    dstDir = dirPath
+    plotDir = os.path.join(dstDir, 'plots')
+    msdName = fN + suffix_Msd
+    
+    print(tbA.CYAN + f'\nFile {i+1:.0f}/{len(PyTracksPaths):.0f} - {fN}' + tbA.NORMAL)
+
+    #### Import tracks, run trackpy.emsd, fit MSD
+    print(tbA.BRIGHTORANGE + '4. MSD compute & fit step' + tbA.NORMAL)
+    
+    df = pd.read_csv(ptP, sep='\t')
+    
+    max_lagtime = int(max_Dt_s * FPS)
+    res_emsd = tp.motion.emsd(df, 1/PixPerUm, FPS, max_lagtime=max_lagtime).reset_index()
+    res_emsd.to_csv(os.path.join(dstDir, msdName), index=False, sep='\t')
+    
+    T, MSD = res_emsd['lagt'].values, res_emsd['msd'].values
+    iLow = tbA.findFirst(lowDt_upper, T) + 1
+    iHigh = tbA.findFirst(highDt_lower, T)
+
+    res_MSDfit = fit_Nd_msd(T, MSD, iLow, iHigh, Nd=2)
+    fits_rows[fN] = res_MSDfit
+    
+    
+if os.path.isfile(df_MSDfits_path):
+    df_MSDfits = pd.read_csv(df_MSDfits_path)
+    existing_rows = df_MSDfits['file name']
+    for roifN in roiFileNames:
+        fN = '_'.join(roifN.split('_')[:-1])
+        roi_num = get_roi_number_in_file_name(roifN)
+        if not roifN in existing_rows:
+            i_row = len(df_MSDfits)
+            df_MSDfits.loc[i_row, 'roi name'] = roifN
+            df_MSDfits.loc[i_row, 'file name'] = fN
+            df_MSDfits.loc[i_row, 'roi num'] = int(roi_num)
+    
+else:
+    df_MSDfits = pd.DataFrame({})
+    for roifN in roiFileNames:
+        fN = '_'.join(roifN.split('_')[:-1])
+        roi_num = get_roi_number_in_file_name(roifN)
+        i_row = len(df_MSDfits)
+        df_MSDfits.loc[i_row, 'roi name'] = roifN
+        df_MSDfits.loc[i_row, 'file name'] = fN
+        df_MSDfits.loc[i_row, 'roi num'] = int(roi_num)
+    
+for roifN in roiFileNames:
+    row = fits_rows[roifN]
+    i_row = df_MSDfits[df_MSDfits['roi name'] == roifN].index
+    for k, v in row.items():
+        df_MSDfits.loc[i_row, k] = v
+    
+df_MSDfits.to_csv(df_MSDfits_path, index=False)
 
 
 # %% EXAMPLE
@@ -156,7 +604,7 @@ for i in range(len(fileNames)):
         BoundingRect = [[y0, x0], [y1, x1]]
         HandContour = np.array([hc_df.y.to_numpy(), hc_df.x.to_numpy()]).T
         
-        rawTrackName = fN + f'_roi{idx_contour:.0f}' + suffix_TmTracks
+        rawTrackName = fN + f'_roi-{idx_contour:.0f}' + suffix_TmTracks
         
         tbT.pretreat_and_track_NbYolk(
             tP, rawTrackName, dstDir, PixPerUm, 

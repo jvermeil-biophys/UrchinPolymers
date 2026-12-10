@@ -512,7 +512,7 @@ def pretreat_and_track_NbYolk(tifPath, rawTrackName, dstDir, PixPerUm,
                               Dict_TrackMate_Settings = None,
                               time_indices = None, BoundingRect = None, 
                               Contour = None, buffer_um = 0.5,
-                              PLOT = False, SHOWPLOT = False, SAVEPLOT = False):
+                              PLOT = False, SHOWPLOT = False, SAVEPLOT = False, DIRPLOT = ''):
     
     srcDir, tifName = os.path.split(tifPath)
     rawTrackPath = os.path.join(dstDir, rawTrackName)
@@ -646,7 +646,10 @@ def pretreat_and_track_NbYolk(tifPath, rawTrackName, dstDir, PixPerUm,
         if SAVEPLOT:
             _, rawTrackName = os.path.split(rawTrackPath)
             figName = rawTrackName.split('.')[0] + '_Plot.png'
-            figPath = os.path.join(dstDir, figName)
+            if len(DIRPLOT) > 0:
+                figPath = os.path.join(DIRPLOT, figName)
+            else:
+                figPath = os.path.join(dstDir, figName)
             fig.savefig(figPath, dpi=500, )
     
     if not SHOWPLOT:

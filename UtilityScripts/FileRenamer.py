@@ -186,6 +186,7 @@ def findPatternAndRename(path, target_pattern, new_pattern, target='file',
                     print('Exception for ' + os.path.join(path,f))
             if not doExcept:
                 foundString = f[searchPattern.start():searchPattern.end()]
+                print(foundString)
                 newString = re.sub(target_pattern, new_pattern, foundString)
                 newFileName = f[:searchPattern.start()] + newString + f[searchPattern.end():]
                 renamedListTarget.append(newFileName)
@@ -264,6 +265,40 @@ def findAndRemove(path, target_string, target='file', test = True,
     print(renamedListTarget)
     print(len(renamedListTarget))
     return(renamedListTarget)
+
+# -----------------------------------------------------------------------------------------------
+# %% Script Other renaming
+
+# target_pattern = r'M([\d]+)_D([\d]+)_P([\d]+)_([\w-]+)_Tracks_B([\d]+)'
+target_pattern = r'_handContour-([\d]+).txt'
+# new_pattern = r'M\1_D\2_P\3_B\5_\4_Tracks'
+new_pattern = r'_roi-\1_contour.txt'
+
+Path_IntraCellTracking = os.path.join(r'F:\IntraCellTracking', 'Jiawei_Yolk')
+mainDir = os.path.join(Path_IntraCellTracking, 'Example - Copie', )
+path = os.path.join(mainDir, 'Films', )
+
+findPatternAndRename(path, target_pattern, new_pattern, 
+                    target = 'all', test = False, recursiveAction = True, 
+                    exceptStrings = [])
+
+
+
+
+# -----------------------------------------------------------------------------------------------
+# %% Script Other renaming
+
+s1 = '_roi'
+s2 = '_roi-'
+
+Path_IntraCellTracking = os.path.join(r'F:\IntraCellTracking', 'Jiawei_Yolk')
+mainDir = os.path.join(Path_IntraCellTracking, 'Example - Copie')
+path = os.path.join(mainDir, "Films")
+
+findAndRename(path, s1, s2, 
+              target = 'all', test = True, recursiveAction = True, exceptStrings = [])
+
+
 
 # -----------------------------------------------------------------------------------------------
 # %% Script Other renaming

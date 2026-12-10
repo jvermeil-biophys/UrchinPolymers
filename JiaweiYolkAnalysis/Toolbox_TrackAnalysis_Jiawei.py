@@ -505,8 +505,8 @@ def is_track_in_polygon(track, poly):
 def rawTracks_2_cleanTracks(rawTracks, dstDir, cleanTrackName,
                             Contour_cell, PixPerUm,
                             edge_buffer_cutoff_um = 0, nPoints_cuttoff = 30,
-                            column_names = None,
-                            RefImg = None, PLOT = False, SHOWPLOT = False, SAVEPLOT = False):
+                            column_names = None, RefImg = None, 
+                            PLOT = False, SHOWPLOT = False, SAVEPLOT = False, DIRPLOT = ''):
     
     if column_names is None:
         column_names = ['frame', 'x', 'y', 'particle']
@@ -578,7 +578,10 @@ def rawTracks_2_cleanTracks(rawTracks, dstDir, cleanTrackName,
         
         if SAVEPLOT:
             figName = '_'.join(cleanTrackName.split('_')[:-1]) + '_cleanTracks.png'
-            figPath = os.path.join(dstDir, figName)
+            if len(DIRPLOT) > 0:
+                figPath = os.path.join(DIRPLOT, figName)
+            else:
+                figPath = os.path.join(dstDir, figName)
             fig.savefig(figPath, dpi=500, )
     
     if not SHOWPLOT:
@@ -589,10 +592,18 @@ def rawTracks_2_cleanTracks(rawTracks, dstDir, cleanTrackName,
 
 
 def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS, 
-                            PLOT = True, SHOWPLOT = False, SAVEPLOT = True, 
+                            PLOT = True, SHOWPLOT = False, SAVEPLOT = True, DIRPLOT = '',
                             export_image = False, BoundingRect = None):
     if PLOT:
-        i_eg = df['particle'].unique()[50]
+        nt = 0
+        ii = 50
+        thresh = np.max(df['frame'])//2
+        while nt < thresh:
+            i_eg = df['particle'].unique()[ii]
+            df_eg = df[df['particle']==i_eg]
+            nt = len(df_eg)
+            ii += 1
+        
         df_eg = df[df['particle']==i_eg]
         x_eg1 = df_eg['x'].to_numpy()
         y_eg1 = df_eg['y'].to_numpy()
@@ -635,31 +646,37 @@ def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS,
             
         # fig, axes = plt.subplots(2, 1, figsize=(7, 7), layout='compressed')
         setGraphicOptions(mode='print')
-        fig = plt.figure(layout="compressed", figsize=(8, 8))
+        fig = plt.figure(layout="compressed", figsize=(8, 7))
 
-        gs = mpl.gridspec.GridSpec(3, 3, figure=fig)
+        gs = mpl.gridspec.GridSpec(2, 3, figure=fig)
         ax1 = fig.add_subplot(gs[0, :])
-        ax2 = fig.add_subplot(gs[1, :])
-        ax3 = fig.add_subplot(gs[2:, 0])
-        ax4 = fig.add_subplot(gs[2:, 1], sharex=ax3, sharey=ax3)
-        ax5 = fig.add_subplot(gs[2:, 2], sharex=ax3, sharey=ax3)
-        axes = [ax1, ax2, ax3, ax4, ax5]
+        # ax2 = fig.add_subplot(gs[1, :])
+        ax3 = fig.add_subplot(gs[1, 0])
+        ax4 = fig.add_subplot(gs[1, 1], sharex=ax3, sharey=ax3)
+        ax5 = fig.add_subplot(gs[1, 2], sharex=ax3, sharey=ax3)
+        # axes = [ax1, ax2, ax3, ax4, ax5]
+        axes = [ax1, ax3, ax4, ax5]
 
-        axes[0].set_ylabel('dx, dy')
-        axes[1].set_ylabel('Smoothed dx, dy')
+        axes[0].set_ylabel('dx, dy [µm]')
+        # axes[1].set_ylabel('Smoothed dx, dy')
         ax = axes[0]
-        ax.plot(np.arange(0, nF)*FPS, Dxy[:, 0]/PixPerUm, 'b-')
-        ax.plot(np.arange(0, nF)*FPS, sum_Dxy[:, 0]/PixPerUm, ls='-', color='cyan')
-        ax.plot(np.arange(0, nF)*FPS, Dxy[:, 1]/PixPerUm, 'r-')
-        ax.plot(np.arange(0, nF)*FPS, sum_Dxy[:, 1]/PixPerUm, ls='-', color='orange')
+        TT = np.arange(0, nF)/FPS
+        ax.plot(TT, Dxy[:, 0]/PixPerUm, 'b-', label='dx')
+        ax.plot(TT, sum_Dxy[:, 0]/PixPerUm, ls='-', 
+                color='cyan', label=r'$\Delta X$')
+        ax.plot(TT, Dxy[:, 1]/PixPerUm, 'r-', label='dy')
+        ax.plot(TT, sum_Dxy[:, 1]/PixPerUm, ls='-', 
+                color='orange', label=r'$\Delta Y$')
         ax.grid()
-        ax = axes[1]
-        ax.plot(np.arange(0, nF)*FPS, sDxy[:, 0]/PixPerUm, 'b-')
-        ax.plot(np.arange(0, nF)*FPS, sum_sDxy[:, 0]/PixPerUm, ls='-', color='cyan')
-        ax.plot(np.arange(0, nF)*FPS, sDxy[:, 1]/PixPerUm, 'r-')
-        ax.plot(np.arange(0, nF)*FPS, sum_sDxy[:, 1]/PixPerUm, ls='-', color='orange')
-        ax.grid()
-        ax.set_xlabel('Frame No.')
+        ax.legend()
+        ax.set_xlabel('T (s)')
+        # ax = axes[1]
+        # ax.plot(np.arange(0, nF)*FPS, sDxy[:, 0]/PixPerUm, 'b-')
+        # ax.plot(np.arange(0, nF)*FPS, sum_sDxy[:, 0]/PixPerUm, ls='-', color='cyan')
+        # ax.plot(np.arange(0, nF)*FPS, sDxy[:, 1]/PixPerUm, 'r-')
+        # ax.plot(np.arange(0, nF)*FPS, sum_sDxy[:, 1]/PixPerUm, ls='-', color='orange')
+        # ax.grid()
+        # ax.set_xlabel('Frame No.')
         
         
         # fig, axes = plt.subplots(1, 3, figsize=(10, 3.5), layout='compressed',
@@ -668,23 +685,29 @@ def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS,
         dx_eg, dy_eg = Dxy_corr[f_eg-1, 0], Dxy_corr[f_eg-1, 1]
         x_eg2 = df2_eg['x'].to_numpy()
         y_eg2 = df2_eg['y'].to_numpy()
-        ax = axes[2]
+        ax = axes[1]
         ax.set_aspect('equal', adjustable='box')
         ax.plot(x_eg1-x_eg1[0], y_eg1-y_eg1[0], 'b-')
         ax.grid()
-        ax = axes[3]
+        ax = axes[2]
         ax.set_aspect('equal', adjustable='box')
-        ax.plot(dx_eg, dy_eg, 'k-')
+        ax.plot(sum_Dxy[:, 0], sum_Dxy[:, 1], ls='-', color='gray', lw=1.0, alpha=0.5)
+        ax.plot(dx_eg, dy_eg, 'k-', lw=1.0)
         ax.grid()
-        ax = axes[4]
+        ax.set_title(f'Example on particle n°{i_eg:.0f} [pixel units]')
+        ax = axes[3]
         ax.set_aspect('equal', adjustable='box')
         ax.plot(x_eg2-x_eg2[0], y_eg2-y_eg2[0], 'r-')
         ax.grid()
 
         if SAVEPLOT:
             figName = fN + '_DriftCorr.png'
-            figPath = os.path.join(dstDir, figName)
+            if len(DIRPLOT) > 0:
+                figPath = os.path.join(DIRPLOT, figName)
+            else:
+                figPath = os.path.join(dstDir, figName)
             fig.savefig(figPath)
+            
         if SHOWPLOT:
             plt.show()
         if not SHOWPLOT:
