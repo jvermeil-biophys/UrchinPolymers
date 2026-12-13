@@ -747,6 +747,26 @@ def correct_drift_in_Tracks(df, fN, tP, dstDir, PixPerUm, FPS,
     return(df2, Dxy_corr)
 
 
+def get_cell_area_from_tracks(df, PixPerUm, 
+                              R = None, PLOT = False):
+    # R = PixPerUm # Radius of 1 µm
+    if R is None:
+        R = PixPerUm
+    ALPHA = 1/R
+    concat_tracks = np.array([df['y'].to_numpy()[::10], df['x'].to_numpy()[::10]]).T
+    alpha_shape = alphashape.alphashape(concat_tracks, ALPHA)
+    area = alpha_shape.area / (PixPerUm**2)
+    if PLOT:
+        y_as, x_as = alpha_shape.exterior.xy
+        fig, ax = plt.subplots(1, 1)
+        ax.set_aspect('equal', adjustable='box')
+        ax.plot(x_as, y_as, 'k-', lw=1)
+        for pid, df_p in df.groupby('particle'):
+            ax.plot(df_p['x'], df_p['y'], 'k-', lw=1)
+        plt.show()
+    return(area, alpha_shape)
+    
+
 
 # %% 3. Analysis subfunctions
 

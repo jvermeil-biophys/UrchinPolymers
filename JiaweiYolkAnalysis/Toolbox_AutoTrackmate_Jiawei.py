@@ -62,6 +62,9 @@ if COMPUTERNAME == 'MINC05':
 if COMPUTERNAME == 'DESKTOP-9J5NPMO':
     Path_Fiji = "C:\\Users\\Joseph\\Desktop\\Fiji-stable.app"
     Path_JAVA_HOME = "C:\\Users\\Joseph\\miniforge3\\envs\\spyder-env\\Library\\lib\\jvm"
+if COMPUTERNAME == 'PROCYON-PC': # Ordi Perso
+    Path_Fiji = "C:\\Users\\josep\\Desktop\\Fiji.app\\"
+    Path_JAVA_HOME = "C:\\Users\\josep\\miniforge3\\envs\\pyimagej-env\\Library\\lib\\jvm"
     
 os.environ["JAVA_HOME"] = Path_JAVA_HOME
 

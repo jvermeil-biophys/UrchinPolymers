@@ -67,7 +67,7 @@ Path_IntraCellTracking = ".//Test_Dataset"
 
 # %%% New helper functions
 
-def find_files(mainDir, list_target_strings, list_excluded_strings):
+def find_files(mainDir, list_strictTarget_strings, list_target_strings, list_excluded_strings):
     """
     Recursively search mainDir and return the paths of all files (not directories)
     whose full path contains ALL strings of list_target_strings 
@@ -82,22 +82,30 @@ def find_files(mainDir, list_target_strings, list_excluded_strings):
         for name in files:
             file_path = os.path.join(root, name)
             # print(file_path)
-            if all(s in file_path for s in list_target_strings) and \
-               not any(s in file_path for s in list_excluded_strings):
+            crit1 = all(s in file_path for s in list_strictTarget_strings)
+            crit2 = any(s in file_path for s in list_target_strings) or (len(list_target_strings)==0)
+            crit3 = not any(s in file_path for s in list_excluded_strings)
+            if crit1 and crit2 and crit3:
                 list_file_paths.append(file_path)
  
     return list_file_paths
 
-def get_source_tifs_path(mainDir, lts=[], les=[]):
-    DEFAULT_lts = ['.ome', 'yolk']
-    lts = DEFAULT_lts + lts
-    list_file_paths = find_files(mainDir, lts, les)
+def get_source_tifs_path(mainDir, lsts=[], lts=[], les=[]):
+    DEFAULT_lsts = ['.ome', 'yolk']
+    lsts = DEFAULT_lsts + lsts
+    list_file_paths = find_files(mainDir, lsts, lts, les)
     return list_file_paths
 
-def get_TrackMate_tracks_path(mainDir, lts=[], les=[]):
-    DEFAULT_lts = ['_TmTracks.xml']
-    lts = DEFAULT_lts + lts
-    list_file_paths = find_files(mainDir, lts, les)
+def get_TrackMate_tracks_path(mainDir, lsts=[], lts=[], les=[]):
+    DEFAULT_lsts = ['_TmTracks.xml']
+    lsts = DEFAULT_lsts + lsts
+    list_file_paths = find_files(mainDir, lsts, lts, les)
+    return list_file_paths
+
+def get_DriftCorrected_tracks_path(mainDir, lsts=[], lts=[], les=[]):
+    DEFAULT_lsts = ['_PyTracks_DC.csv']
+    lsts = DEFAULT_lsts + lsts
+    list_file_paths = find_files(mainDir, lsts, lts, les)
     return list_file_paths
 
 def get_roi_number_in_file_name(fileName):
@@ -226,7 +234,8 @@ suffix_Msd = '_MSD.csv'
 suffix_pMsd = '_pMSD.csv'
 
 #### Paths
-Path_IntraCellTracking = os.path.join(r'F:\IntraCellTracking', 'Jiawei_Yolk')
+Path_IntraCellTracking = os.path.join(r'C:\Users', r'josep\Desktop\Seafile\IntraCellTracking\Jiawei_Yolk')
+# Path_IntraCellTracking = os.path.join(r'F:\IntraCellTracking', 'Jiawei_Yolk')
 # Path_IntraCellTracking = os.path.join(r'C:\Users', 'Joseph', 'Desktop', 'IntraCellTracking', 'Jiawei_Yolk')
 
 
@@ -252,10 +261,11 @@ test = os.path.isdir(mainDir)
 if not test:
     print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
 
-
+list_strictTarget_strings = []
 list_target_strings = []
 list_excluded_strings = []
 tifPaths = get_source_tifs_path(mainDir, 
+                                lsts=list_strictTarget_strings,
                                 lts=list_target_strings, 
                                 les=list_excluded_strings)
 tifNames = [os.path.split(tP)[1] for tP in tifPaths]
@@ -324,13 +334,17 @@ test = os.path.isdir(mainDir)
 if not test:
     print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
 
+df_results_file = 'Data_results.csv'
+df_results_path = os.path.join(mainDir, df_results_file)
 
+list_strictTarget_strings = []
 list_target_strings = []
 list_excluded_strings = []
 
 TmTracksPaths = get_TrackMate_tracks_path(mainDir, 
-                                     lts=list_target_strings, 
-                                     les=list_excluded_strings)
+                                          lsts=list_strictTarget_strings,
+                                          lts=list_target_strings, 
+                                          les=list_excluded_strings)
 TmTracksNames = [os.path.split(tP)[1] for tP in TmTracksPaths]
 roiFileNames = ['_'.join(fN.split('_')[:-1]) for fN in TmTracksNames]
 
@@ -344,23 +358,28 @@ print(TmTracksNames)
 
 # %%%%% Run the analysis
 
+tracks_rows = {}
+
 print(tbA.BRIGHTORANGE + '\n\n2. Tracks formatting step\n' + tbA.NORMAL)
 for i in range(len(TmTracksPaths)): #len(fileNames)
     # Set paths
-    ttP, ttN, fN = TmTracksPaths[i], TmTracksNames[i], roiFileNames[i]
+    ttP, ttN, roifN = TmTracksPaths[i], TmTracksNames[i], roiFileNames[i]
+    rootfN = '_'.join(roifN.split('_')[:-1])
     dirPath, _ = os.path.split(ttP)
     
-    tP = get_source_tifs_path(dirPath, lts=['_'.join(fN.split('_')[:-1])], les=[])[0]
+    tP = get_source_tifs_path(dirPath, lts=['_'.join(roifN.split('_')[:-1])], les=[])[0]
     _, tN = os.path.split(tP)
     
-    cf = fN + suffix_contour
+    cf = roifN + suffix_contour
     idx_contour = get_roi_number_in_file_name(cf)
     
     dstDir = dirPath
     plotDir = os.path.join(dstDir, 'plots')
-    PyTracksName = fN + suffix_PyTracks
+    if not os.path.exists(plotDir):
+        os.mkdir(plotDir)
+    PyTracksName = roifN + suffix_PyTracks
     
-    print(tbA.CYAN + f'File {i+1:.0f}/{len(TmTracksPaths):.0f} - {fN}...' + tbA.NORMAL)
+    print(tbA.CYAN + f'File {i+1:.0f}/{len(TmTracksPaths):.0f} - {roifN}...' + tbA.NORMAL)
     top = time.time()
     
     
@@ -384,23 +403,65 @@ for i in range(len(TmTracksPaths)): #len(fileNames)
     
     print(tbA.ORANGE + '2. Correcting Drift' + tbA.NORMAL)
     df2, Dxy_corr = tbA.correct_drift_in_Tracks(
-        df, fN, tP, dstDir, PixPerUm, FPS, 
+        df, roifN, tP, dstDir, PixPerUm, FPS, 
         PLOT = True, SHOWPLOT = False, SAVEPLOT = True, DIRPLOT = plotDir, 
         export_image = EXPORT_DRIFT_CORRECTED_IMAGE, 
         BoundingRect = BoundingRect,
         )
     
-    driftArrayName = fN + suffix_DriftCorr
+    driftArrayName = roifN + suffix_DriftCorr
     np.savetxt(os.path.join(dstDir, driftArrayName), Dxy_corr)
     
-    dcTrackName = fN + suffix_PyTracks_DriftCorr
+    dcTrackName = roifN + suffix_PyTracks_DriftCorr
     df2.to_csv(os.path.join(dstDir, dcTrackName), sep='\t')
-        
-    print(tbA.GREEN + f'Done in {time.time()-top:.3f} s' + tbA.NORMAL)
-    print('\n')
-
-
     
+    # Analyse the tracks
+    print(tbA.ORANGE + '3. Prepare results table' + tbA.NORMAL)
+    N_roi = np.sum(np.array([rootfN in roifN for roifN in roiFileNames]))
+    N_tracks = len(df['particle'].unique())
+    # R = PixPerUm
+    area, alpha_shape = tbA.get_cell_area_from_tracks(df, PixPerUm, 
+                                                      R = 4*PixPerUm, PLOT = False)
+    row = {'N_roi':int(N_roi), 'N_tracks':int(N_tracks), 'area':int(area)}
+    tracks_rows[roifN] = row
+    
+    print(tbA.GREEN + f'Done in {time.time()-top:.3f} s' + tbA.NORMAL)
+    # print('\n')
+
+
+# Make / Edit the results table
+print(tbA.CYAN + 'Edit / create the results table...' + tbA.NORMAL)
+if os.path.isfile(df_results_path):
+    df_results = pd.read_csv(df_results_path)
+    existing_rows = df_results['roi_name'].to_numpy()
+    for roifN in roiFileNames:
+        rootfN = '_'.join(roifN.split('_')[:-1])
+        roi_num = get_roi_number_in_file_name(roifN)
+        if not (roifN in existing_rows):
+            i_row = len(df_results)
+            df_results.loc[i_row, 'roi_name'] = roifN
+            df_results.loc[i_row, 'file_name'] = rootfN
+            df_results.loc[i_row, 'roi_num'] = int(roi_num)
+    
+else:
+    df_results = pd.DataFrame({})
+    for roifN in roiFileNames:
+        rootfN = '_'.join(roifN.split('_')[:-1])
+        roi_num = get_roi_number_in_file_name(roifN)
+        i_row = len(df_results)
+        df_results.loc[i_row, 'roi_name'] = roifN
+        df_results.loc[i_row, 'file_name'] = rootfN
+        df_results.loc[i_row, 'roi_num'] = int(roi_num)
+    
+for roifN in roiFileNames:
+    row = tracks_rows[roifN]
+    i_row = df_results[df_results['roi_name'] == roifN].index
+    for k, v in row.items():
+        df_results.loc[i_row, k] = v
+    
+df_results.to_csv(df_results_path, index=False)
+print(tbA.DARKGREEN + f'Done ! Table save at:\n{df_results_path}' + tbA.NORMAL)
+
 # %%%% 3. From Tracks in Python format to MSD and pairMSD
 
 # %%%%% Parameters
@@ -417,13 +478,18 @@ test = os.path.isdir(mainDir)
 if not test:
     print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
     
-df_MSDfits_file = 'Results_MSDfits.csv'
-df_MSDfits_path = os.path.join(mainDir, df_MSDfits_file)
+df_results_file = 'Data_results.csv'
+df_results_path = os.path.join(mainDir, df_results_file)
 
-list_target_strings = ['PyTracks_DC.csv']
+list_strictTarget_strings = []
+list_target_strings = [] # ['8cell', 'blastulal']
 list_excluded_strings = []
 
-PyTracksPaths = find_files(mainDir, list_target_strings, list_excluded_strings)
+PyTracksPaths = get_DriftCorrected_tracks_path(mainDir, 
+                                               lsts=list_strictTarget_strings,
+                                               lts=list_target_strings, 
+                                               les=list_excluded_strings)
+# print(PyTracksPaths)
 PyTracksNames = [os.path.split(tP)[1] for tP in PyTracksPaths]
 roiFileNames = ['_'.join(fN.split('_')[:-2]) for fN in PyTracksNames]
 
@@ -461,6 +527,8 @@ for i in range(len(PyTracksPaths)):
     
     dstDir = dirPath
     plotDir = os.path.join(dstDir, 'plots')
+    if not os.path.exists(plotDir):
+        os.mkdir(plotDir)
     msdName = fN + suffix_Msd
     
     print(tbA.CYAN + f'\nFile {i+1:.0f}/{len(PyTracksPaths):.0f} - {fN}' + tbA.NORMAL)
@@ -481,36 +549,68 @@ for i in range(len(PyTracksPaths)):
     res_MSDfit = fit_Nd_msd(T, MSD, iLow, iHigh, Nd=2)
     fits_rows[fN] = res_MSDfit
     
-    
-if os.path.isfile(df_MSDfits_path):
-    df_MSDfits = pd.read_csv(df_MSDfits_path)
-    existing_rows = df_MSDfits['file name']
+
+# Make / Edit the results table
+print(tbA.CYAN + 'Edit / create the results table...' + tbA.NORMAL)
+if os.path.isfile(df_results_path):
+    df_results = pd.read_csv(df_results_path)
+    existing_rows = df_results['roi_name'].to_numpy()
     for roifN in roiFileNames:
         fN = '_'.join(roifN.split('_')[:-1])
         roi_num = get_roi_number_in_file_name(roifN)
         if not roifN in existing_rows:
-            i_row = len(df_MSDfits)
-            df_MSDfits.loc[i_row, 'roi name'] = roifN
-            df_MSDfits.loc[i_row, 'file name'] = fN
-            df_MSDfits.loc[i_row, 'roi num'] = int(roi_num)
+            i_row = len(df_results)
+            df_results.loc[i_row, 'roi_name'] = roifN
+            df_results.loc[i_row, 'file_name'] = fN
+            df_results.loc[i_row, 'roi_num'] = int(roi_num)
     
 else:
-    df_MSDfits = pd.DataFrame({})
+    df_results = pd.DataFrame({})
     for roifN in roiFileNames:
         fN = '_'.join(roifN.split('_')[:-1])
         roi_num = get_roi_number_in_file_name(roifN)
-        i_row = len(df_MSDfits)
-        df_MSDfits.loc[i_row, 'roi name'] = roifN
-        df_MSDfits.loc[i_row, 'file name'] = fN
-        df_MSDfits.loc[i_row, 'roi num'] = int(roi_num)
+        i_row = len(df_results)
+        df_results.loc[i_row, 'roi_name'] = roifN
+        df_results.loc[i_row, 'file_name'] = fN
+        df_results.loc[i_row, 'roi_num'] = int(roi_num)
     
 for roifN in roiFileNames:
     row = fits_rows[roifN]
-    i_row = df_MSDfits[df_MSDfits['roi name'] == roifN].index
+    i_row = df_results[df_results['roi_name'] == roifN].index
     for k, v in row.items():
-        df_MSDfits.loc[i_row, k] = v
+        df_results.loc[i_row, k] = v
     
-df_MSDfits.to_csv(df_MSDfits_path, index=False)
+df_results.to_csv(df_results_path, index=False)
+print(tbA.GREEN + f'Done ! Table save at:\n{df_results_path}' + tbA.NORMAL)
+
+
+
+
+
+
+
+
+# %% --------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 # %% EXAMPLE
