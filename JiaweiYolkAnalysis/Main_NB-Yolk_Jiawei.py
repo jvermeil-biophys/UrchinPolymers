@@ -108,6 +108,12 @@ def get_DriftCorrected_tracks_path(mainDir, lsts=[], lts=[], les=[]):
     list_file_paths = find_files(mainDir, lsts, lts, les)
     return list_file_paths
 
+def get_MSD_files_path(mainDir, lsts=[], lts=[], les=[]):
+    DEFAULT_lsts = ['_MSD.csv']
+    lsts = DEFAULT_lsts + lsts
+    list_file_paths = find_files(mainDir, lsts, lts, les)
+    return list_file_paths
+
 def get_roi_number_in_file_name(fileName):
     l = fileName.split('_')
     for s in l[::-1]:
@@ -440,7 +446,7 @@ if os.path.isfile(df_results_path):
         if not (roifN in existing_rows):
             i_row = len(df_results)
             df_results.loc[i_row, 'roi_name'] = roifN
-            df_results.loc[i_row, 'file_name'] = rootfN
+            df_results.loc[i_row, 'root_name'] = rootfN
             df_results.loc[i_row, 'roi_num'] = int(roi_num)
     
 else:
@@ -450,7 +456,7 @@ else:
         roi_num = get_roi_number_in_file_name(roifN)
         i_row = len(df_results)
         df_results.loc[i_row, 'roi_name'] = roifN
-        df_results.loc[i_row, 'file_name'] = rootfN
+        df_results.loc[i_row, 'root_name'] = rootfN
         df_results.loc[i_row, 'roi_num'] = int(roi_num)
     
 for roifN in roiFileNames:
@@ -540,7 +546,7 @@ for i in range(len(PyTracksPaths)):
     
     max_lagtime = int(max_Dt_s * FPS)
     res_emsd = tp.motion.emsd(df, 1/PixPerUm, FPS, max_lagtime=max_lagtime).reset_index()
-    res_emsd.to_csv(os.path.join(dstDir, msdName), index=False, sep='\t')
+    res_emsd.to_csv(os.path.join(dstDir, msdName), index=False)
     
     T, MSD = res_emsd['lagt'].values, res_emsd['msd'].values
     iLow = tbA.findFirst(lowDt_upper, T) + 1
@@ -561,7 +567,7 @@ if os.path.isfile(df_results_path):
         if not roifN in existing_rows:
             i_row = len(df_results)
             df_results.loc[i_row, 'roi_name'] = roifN
-            df_results.loc[i_row, 'file_name'] = fN
+            df_results.loc[i_row, 'root_name'] = fN
             df_results.loc[i_row, 'roi_num'] = int(roi_num)
     
 else:
@@ -571,7 +577,7 @@ else:
         roi_num = get_roi_number_in_file_name(roifN)
         i_row = len(df_results)
         df_results.loc[i_row, 'roi_name'] = roifN
-        df_results.loc[i_row, 'file_name'] = fN
+        df_results.loc[i_row, 'root_name'] = fN
         df_results.loc[i_row, 'roi_num'] = int(roi_num)
     
 for roifN in roiFileNames:
@@ -584,11 +590,111 @@ df_results.to_csv(df_results_path, index=False)
 print(tbA.GREEN + f'Done ! Table save at:\n{df_results_path}' + tbA.NORMAL)
 
 
+# %%%% 4. Plots
+
+# %%%%% 1. Make the merged dataset
+
+mainDir = os.path.join(Path_IntraCellTracking, 'Example - Copie')
+if not os.path.isdir(mainDir):
+    print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
+
+df_films_file = 'Data_films.csv'
+df_films_path = os.path.join(mainDir, df_films_file)
+if not os.path.isfile(df_films_path):
+    print(tbA.RED + f'Error: {df_films_path} does not exist' + tbA.NORMAL)
+    
+df_results_file = 'Data_results.csv'
+df_results_path = os.path.join(mainDir, df_results_file)
+if not os.path.isfile(df_results_path):
+    print(tbA.RED + f'Error: {df_results_path} does not exist' + tbA.NORMAL)
+
+df_films = pd.read_csv(df_films_path)
+df_results = pd.read_csv(df_results_path)
+
+df_films['root_name'] = df_films['image_file'].apply(lambda x : x.split('.')[0])
+df = pd.merge(df_films, df_results, on='root_name', how='right', suffixes=('', '_2'))
 
 
+dict_rename = {
+    '1cell':'1 cell', '8cells':'8 cells', 'blastula':'Blastula',
+    'D_lin_highDt': r'$D_{lin}$ [µm²/s]',
+    'k_highDt': r'$k_{\Delta t > 1}$',
+    }
+
+# %%%%% 2. MSD & fits
+
+df_f = df
+
+list_roifN = df_f['roi_name'].unique().to_numpy()
+list_paths_MSD = [get_MSD_files_path(mainDir, lsts=[roifN], lts=[], les=[])[0] for roifN in list_roifN]
+list_df_MSD = [pd.read_csv(path_MSD) for path_MSD in list_paths_MSD]
+
+stage_order = ['1cell', '8cells', 'blastula']
+stage_names = [dict_rename[s] for s in stage_order]
+cL = tbA.cL_Set21
+stage_color = {stage_order[i]:cL[i] for i in range(len(stage_order))}
+
+fig, ax = plt.subplots(1, 1)
+ax.set_xscale('log')
+ax.set_yscale('log')
+
+for i in range(len(list_roifN)):
+    roi_fN = list_roifN[i]
+    df_MSD = list_df_MSD[i]
+    T, MSD = df_MSD['lagt'].to_numpy(), df_MSD['msd'].to_numpy()
+    idx = df_f[df_f['roi_name'] == roi_fN].index[0]
+    stage = df_f.loc[idx, 'stage']
+    color = stage_color[stage]
+    D, alpha = df_f.loc[idx, 'D_highDt'], df_f.loc[idx, 'k_highDt']
+    MSD_fit = 4*D * T**alpha
+    text_fit = f'D={D:.1e}' + r' $\alpha$' + f'={alpha:.2f}'
+    ax.plot(T, MSD, ls='-', c=color, lw=1)
+    ax.plot(T, MSD_fit, ls='--', c=tbA.lighten_color(color, 1.5), lw=0.75, label=text_fit)
+
+ax.legend(fontsize=6)
+ax.grid()
+plt.show()
+
+# %%%%% 3. Points & cells per condition
+
+parm = 'k_highDt' # 'D_lin_highDt' | 'k_highDt'
+parm_name = dict_rename[parm]
+SHOW_AVG_PER_EMBRYO = False
+
+stage_order = ['1cell', '8cells', 'blastula']
+stage_names = [dict_rename[s] for s in stage_order]
+cL = tbA.cL_Set21
 
 
+df_gc = df.groupby('root_name').agg({'stage':'first', parm:['mean', 'std']}).reset_index()
+df_gc.columns = tbA.flatten_pandas_index(df_gc)
+df_gc = df_gc.rename(columns={'stage_first':'stage'})
+stage_dict = {stage_order[i]:i for i in range(len(stage_order))}
+df_gc['stage_i'] = [stage_dict[s] for s in df_gc['stage'].to_numpy()]
+df_gc['stage_c'] = [cL[i] for i in df_gc['stage_i'].to_numpy()]
 
+fig, ax = plt.subplots(1, 1)
+
+sns.swarmplot(df, ax=ax, x='stage', y=parm, order=stage_order,
+              hue='stage', hue_order=stage_order, palette=cL, 
+              edgecolor='dimgray', linewidth=0.75, size = 6, alpha=0.75)
+
+if SHOW_AVG_PER_EMBRYO:
+    for i in range(len(df_gc)):
+        if not df_gc.loc[i, 'stage'] == '1cell':
+            ax.errorbar(df_gc.loc[i, 'stage_i'], df_gc.loc[i, parm + '_mean'], yerr = df_gc.loc[i, parm + '_std'], 
+                        ls = '', marker = 'o', c=df_gc.loc[i, 'stage_c'], mec='k', ms = 8, mew = 0.75, alpha = 0.6,
+                        ecolor='k', elinewidth=1, capsize=3,
+                        zorder=8)
+
+ax.set_ylim([0, ax.get_ylim()[-1]])
+ax.set_ylabel(parm_name)
+ax.set_xticklabels(stage_names)
+ax.set_xlabel('Stage')
+ax.set_xlim([-0.5, len(stage_order)-0.5])
+ax.grid()
+
+plt.show()
 
 # %% --------------------------------------------------------------------------
 

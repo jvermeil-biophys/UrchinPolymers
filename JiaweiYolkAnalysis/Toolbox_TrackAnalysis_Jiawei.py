@@ -211,6 +211,71 @@ def tiff_inspect(filepath):
     return(shape, dtype)
 
 
+def flatten_pandas_index(pandasIndex):
+    """
+    Flatten a multi-leveled pandas index.
+
+    Parameters
+    ----------
+    pandasIndex : pandas MultiIndex
+        Example: MultiIndex([('course', ''),('A', 'count'),('A', 'sum'),( 'coeff', 'sum')])
+
+    Returns
+    -------
+    new_pandasIndex : list that can be reasigned as a flatten index.
+        In the former example: new_pandasIndex = ['course', 'A_count', 'A_sum', 'coeff_sum']
+        
+    Example
+    -------
+    >>> data_agg.columns
+    >>> Out: MultiIndex([('course',      ''),
+    >>>                 (     'A', 'count'),
+    >>>                 (     'A',   'sum'),
+    >>>                 ( 'coeff',   'sum')],
+    >>>                )
+    >>> data_agg.columns = flattenPandasIndex(data_agg.columns)
+    >>> data_agg.columns
+    >>> Out: Index(['course', 'A_count', 'A_sum', 'coeff_sum'], dtype='object')
+
+    """
+    new_pandasIndex = []
+    for idx in pandasIndex:
+        new_idx = '_'.join(idx)
+        while new_idx[-1] == '_':
+            new_idx = new_idx[:-1]
+        new_pandasIndex.append(new_idx)
+    return(new_pandasIndex)
+
+
+
+def filter_df(df, Filters):
+    GlobalFilter = np.ones_like(Filters[0]).astype(bool)
+    for F in Filters:
+        GlobalFilter = GlobalFilter & F
+    df_f = df[GlobalFilter]
+    return df_f
+
+
+def lighten_color(color, amount=0.5):
+    """
+    Lightens the given color by multiplying (1-luminosity) by the given amount.
+    Input can be matplotlib color string, hex string, or RGB tuple.
+
+    Examples:
+    >> lighten_color('g', 0.3)
+    >> lighten_color('#F034A3', 0.6)
+    >> lighten_color((.3,.55,.1), 0.5)
+    """
+    import matplotlib.colors as mc
+    import colorsys
+    try:
+        c = mc.cnames[color]
+    except:
+        c = color
+    c = colorsys.rgb_to_hls(*mc.to_rgb(c))
+    return(colorsys.hls_to_rgb(c[0], 1 - amount * (1 - c[1]), c[2]))
+
+
 def load_stack_region(filepath, time_indices=None, x_slice=None, y_slice=None):
     """
     Load a cropped region of a 3D TIFF (X, Y, time) with minimal memory usage.
