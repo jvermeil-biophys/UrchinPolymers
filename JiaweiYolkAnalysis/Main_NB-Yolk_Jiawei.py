@@ -273,7 +273,7 @@ test = os.path.isdir(mainDir)
 if not test:
     print(tbA.RED + f'Error: {mainDir} does not exist' + tbA.NORMAL)
 
-list_strictTarget_strings = []
+list_strictTarget_strings = ['60wx_20fps_yolk_8cell_6']
 list_target_strings = []
 list_excluded_strings = []
 tifPaths = get_source_tifs_path(mainDir, 
@@ -302,6 +302,8 @@ for i in range(len(fileNames)):
     tifDir, _ = os.path.split(tP)
     dstDir = tifDir
     plotDir = os.path.join(tifDir, 'plots')
+    if not os.path.exists(plotDir):
+        os.mkdir(plotDir)
     listFiles = os.listdir(tifDir)
     listContourFiles = [f for f in listFiles if \
                             ((suffix_contour in f) and (fN in f))]
@@ -349,7 +351,9 @@ if not test:
 df_results_file = 'Data_results.csv'
 df_results_path = os.path.join(mainDir, df_results_file)
 
-list_strictTarget_strings = []
+FPS = 1/0.4
+
+list_strictTarget_strings = ['60wx_20fps_yolk_8cell_6AVG_']
 list_target_strings = []
 list_excluded_strings = []
 
@@ -501,7 +505,9 @@ if not test:
 df_results_file = 'Data_results.csv'
 df_results_path = os.path.join(mainDir, df_results_file)
 
-list_strictTarget_strings = []
+FPS = 1/0.4
+
+list_strictTarget_strings = ['60wx_20fps_yolk_8cell_6AVG_']
 list_target_strings = [] # ['8cell', 'blastulal']
 list_excluded_strings = []
 
@@ -533,7 +539,7 @@ print(PyTracksNames)
 
 fits_rows = {}
 fits_rows_pairs = {}
-fits_list = ['lin', 'full', 'lowDt', 'highDt', 'lin_highDt']
+fits_list = ['lin', 'highDt', 'lin_highDt'] # ['lin', 'full', 'lowDt', 'highDt', 'lin_highDt']
 
 for i in range(len(PyTracksPaths)):
     # Set paths
@@ -571,7 +577,7 @@ for i in range(len(PyTracksPaths)):
     T, MSD = res_emsd['lagt'].values, res_emsd['msd'].values
     iLow = tbA.findFirst(lowDt_upper, T) + 1
     iHigh = tbA.findFirst(highDt_lower, T)
-    res_MSDfit = fit_Nd_msd(T, MSD, iLow, iHigh, Nd=2)
+    res_MSDfit = fit_Nd_msd(T, MSD, iLow, iHigh, Nd=2, fits_list=fits_list)
     fits_rows[fN] = res_MSDfit
     print(tbA.GREEN + f' Done in {time.time()-top:.3f} s' + tbA.NORMAL)
     
@@ -594,7 +600,7 @@ for i in range(len(PyTracksPaths)):
     T, pMSD = res_pmsd['lagt'].values, res_pmsd['msd_mean'].values
     iLow = tbA.findFirst(lowDt_upper, T) + 1
     iHigh = tbA.findFirst(highDt_lower, T)
-    res_pMSDfit = fit_Nd_msd(T, pMSD/2, iLow, iHigh, Nd=2)
+    res_pMSDfit = fit_Nd_msd(T, pMSD/2, iLow, iHigh, Nd=2, fits_list=fits_list)
     fits_rows_pairs[fN] = res_pMSDfit
     print(tbA.GREEN + f' Done in {time.time()-top:.3f} s' + tbA.NORMAL)
 
@@ -681,7 +687,7 @@ dict_rename = {
 
 # %%%%% 2. Make summary plots
 
-df_f = df
+df_f = df[df['root_name'].apply(lambda x : '60wx_20fps_yolk_8cell_6' in x)]
 
 stage_order = ['1cell', '8cells', 'blastula']
 stage_names = [dict_rename[s] for s in stage_order]
@@ -693,6 +699,7 @@ list_roifN = df_f['roi_name'].unique().to_numpy()
 
 for i in range(len(list_roifN)): # len(list_roifN)
     roi_fN = list_roifN[i]
+    print(roi_fN)
     idx = df_f[df_f['roi_name'] == roi_fN].index[0]
     stage = df_f.loc[idx, 'stage']
     color = stage_color[stage]
