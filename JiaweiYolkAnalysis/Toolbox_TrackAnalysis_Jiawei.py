@@ -203,12 +203,6 @@ def fitLineHuber(X, Y, with_wlm_results = False, with_intercept = True):
         out = (results.params, results, w_results)
     return(out)
 
-def tiff_inspect(filepath):
-    with tifffile.TiffFile(filepath) as tif:
-        series = tif.series[0]  # first series
-        shape = series.shape
-        dtype = series.dtype
-    return(shape, dtype)
 
 
 def flatten_pandas_index(pandasIndex):
@@ -275,6 +269,14 @@ def lighten_color(color, amount=0.5):
     c = colorsys.rgb_to_hls(*mc.to_rgb(c))
     return(colorsys.hls_to_rgb(c[0], 1 - amount * (1 - c[1]), c[2]))
 
+
+
+def tiff_inspect(filepath):
+    with tifffile.TiffFile(filepath) as tif:
+        series = tif.series[0]  # first series
+        shape = series.shape
+        dtype = series.dtype
+    return(shape, dtype)
 
 def load_stack_region(filepath, time_indices=None, x_slice=None, y_slice=None):
     """
@@ -1053,4 +1055,102 @@ def get_relative_displacement_by_TRange(df, pairs, TRange):
     output = pd.concat(list_df_pairs, ignore_index=True)
     return(output)
 
-  
+
+
+def make_film_of_pairs_V2(df, PixPerUm, FPS, shape, dirPlots, 
+                          plot_frames, dist_th_um = 4):
+    plt.ioff()
+    setGraphicOptions(mode='print')
+    # PixPerUm = cd.PixPerUm_60X_W1
+    # FPS = 20
+    # plot_frames = np.arange(1, 200, 5)
+    # dist_th_um = 4
+    nT, nY, nX = shape
+    df.frame = df.frame.astype(int)
+    df.particle = df.particle.astype(int)
+    dist_th = dist_th_um * PixPerUm
+    
+    # df_f = df[(df['frame']>fi) & (df['frame']<=ff)]
+    df_f = df[df['frame'].apply(lambda x : x in plot_frames)]
+    
+    valid_particles = []
+    
+    grouped = df_f.groupby('particle')
+    for pid, df_p in grouped:
+        if len(df_p) == len(plot_frames):
+        # if len(df_p) == (ff-fi):
+            valid_particles.append(pid)
+            
+    valid_particles = np.array(valid_particles)
+    df_f = df_f[df_f['particle'].apply(lambda x : x in valid_particles)]
+    
+    grouped = df_f.groupby('particle')
+    df_p = grouped.agg({'x':'median', 'y':'median'})
+    XY = np.array([df_p['x'].to_numpy(),
+                   df_p['y'].to_numpy()]).T
+    tri = Delaunay(XY)
+    edges_short, _ = tri_to_short_edges(tri, XY, dist_th)
+    
+    
+    grouped = df_f.groupby('frame')
+    for f, df_ff in grouped:
+        XY = np.array([df_ff['x'].to_numpy(),
+                       df_ff['y'].to_numpy()]).T
+        
+        # tri = Delaunay(XY)
+        # edges_short, _ = tri_to_short_edges(tri, XY, dist_th)
+        # close_pairs = df_ff['particle'].to_numpy()[edges_short]
+        
+        fig, axes = plt.subplots(1, 2, figsize = (6, 3), layout='compressed')
+    
+        ax = axes[0]
+        ax.set_xlim([0, nX])
+        ax.set_ylim([0, nY])
+        ax.triplot(XY[:, 0], XY[:, 1], tri.simplices, 'g-', lw=0.75)
+        ax.plot(XY[:, 0], XY[:, 1], ls='', marker='o', ms=1.5)
+    
+        ax = axes[1]
+        ax.set_xlim([0, nX])
+        ax.set_ylim([0, nY])
+        ax.plot(XY[:, 0], XY[:, 1], ls='', marker='o', ms=1.5, zorder=8)
+        for p in edges_short:
+            i, j = p
+            ax.plot([XY[i, 0], XY[j, 0]], [XY[i, 1], XY[j, 1]], 'g-', lw=0.75, zorder=7)
+        
+    
+        fig.savefig(os.path.join(dirPlots, f'triB_{f:04d}.png'), dpi=200)
+        plt.close('all')
+        
+    plt.ion()
+    
+    
+    
+def compute_pairwise_MSD(df, PixPerUm, FPS, Nframes,
+                         len_TRanges = 100, delta_TRanges = -1, 
+                         dist_th_um = 4, max_Dt_s = 2.5):
+    
+    list_TRanges, list_Pairs = get_pairs_for_TRanges_Delaunay(
+        df, PixPerUm, FPS, Nframes,
+        len_TRanges = len_TRanges, 
+        delta_TRanges = delta_TRanges,
+        dist_th_um = dist_th_um
+        )
+    
+    pairMSD = []
+    max_lagtime = int(max_Dt_s * FPS)
+    
+    for k, TRange in enumerate(list_TRanges):
+        pairs = list_Pairs[k]
+        df_pairs = get_relative_displacement_by_TRange(df, pairs, TRange)
+        res_pair_emsd = tp.motion.emsd(df_pairs.rename(columns={'pair_id':'particle'}), 
+                                       1/PixPerUm, FPS, max_lagtime=max_lagtime).reset_index()
+        pairMSD.append(res_pair_emsd)
+
+    df_allTRange_pair_MSD = pd.concat([pairMSD[0]['lagt']] + [df['msd'] for df in pairMSD], axis=1)
+    df_allTRange_pair_MSD.columns = ['lagt'] + [f'msd_{tr}' for tr in list_TRanges]
+    mean_msd = np.mean(df_allTRange_pair_MSD.loc[:, [f'msd_{tr}' for tr in list_TRanges]].to_numpy(), 
+                       axis = 1)
+
+    df_allTRange_pair_MSD['msd_mean'] = mean_msd
+    
+    return(df_allTRange_pair_MSD)
