@@ -3454,6 +3454,50 @@ NByolk_track_sequence(
     Do_TrackCleaning = True, 
     )
 
+# %%%% Test this
+
+#### Paths
+mainDir = os.path.join(up.Path_IntraCellTracking, '26-12-01_FastAcq_Fixed_NB-Yolk')
+srcDir = os.path.join(mainDir, 'D2_postF')
+dstDir = os.path.join(mainDir, 'SPT_results')
+# for f in os.listdir(srcDir):
+#     print(f)
+# print(os.listdir(srcDir))
+
+tifNames = [
+    # '26-12-01_D2_PostF_16min_C1_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C2_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C2_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C3_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C3_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C3_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C4_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C4_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C4_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C5_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C5_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    # '26-12-01_D2_PostF_16min_C5_5fps_Texp200ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_10fps_Texp100ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_20fps_Texp50ms_L100p1_CSU642.ome.tf2', 
+    '26-12-01_D2_PostF_16min_C6_5fps_Texp200ms_L100p1_CSU642.ome.tf2'
+    ]
+
+tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+fileNames = [fN.split('.')[0] for fN in tifNames]
+res = []
+
+for i in range(len(fileNames)):
+    fN = fileNames[i]
+    tP = tifPaths[i]
+    trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
+    df = pd.read_csv(os.path.join(Dict_rP['dir_cleanTracks'], trackName), sep='\t')
+    Npix = 7
+    
+    df2 = tbca.add_intensity_column(df, tP, Npix,
+                                    x_col='x', y_col='y', frame_col='frame',
+                                    out_col='intensity')
+    res.append(df2)
+
 # %%%% Run new MSD
 
 df_res_name = 'SPT_Results_FixedCells'
