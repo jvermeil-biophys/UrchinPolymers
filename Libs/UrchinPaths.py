@@ -38,7 +38,7 @@ elif COMPUTERNAME == 'MINC05': # IJM
     
 elif COMPUTERNAME == 'DESKTOP-9J5NPMO': # LJP
     Path_AnalysisPulls = "C:\\Users\\Joseph\\Desktop\\AnalysisPulls\\"
-    Path_IntraCellTracking = "C:\\Users\\Joseph\\Desktop\\IntraCellTracking\\"
+    Path_IntraCellTracking = "H:\\IntraCellTracking\\"
     Path_WorkingData = "C:\\Users\\Joseph\\Desktop\\WorkingData\\"
     Path_Desktop = "C:\\Users\\Joseph\\Desktop\\"
     Path_Fiji = "C:\\Users\\Joseph\\Desktop\\Fiji-stable.app"

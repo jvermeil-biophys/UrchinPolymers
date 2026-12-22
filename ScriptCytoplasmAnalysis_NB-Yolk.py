@@ -122,6 +122,8 @@ def autofill_SPT_Data(srcDir, tifNames, df_films_path):
             idx = DF_FILMS[DF_FILMS['tN'] == tN].index[0]
             im_shape, im_type = ufun.tiff_inspect(tP)
             nT, nY, nX = im_shape
+            tpf = round(Tpf_label2num(tN)/60)
+            DF_FILMS.loc[idx, 'tpf'] = int(tpf)
             DF_FILMS.loc[idx, 'n_frames'] = int(nT)
             DF_FILMS.loc[idx, 'im_width'] = int(nX)
             DF_FILMS.loc[idx, 'im_height'] = int(nY)
@@ -2280,6 +2282,168 @@ def plot_displacement_correlations(tau_s_arr, R_centers_um, C, rho, C_null,
 
 # %% 1. Tracking and MSD
 
+# %%% 26-12-04_M1 - Ctrl
+
+# %%%% Settings
+
+dateDir = os.path.join(up.Path_IntraCellTracking, '26-12-04_FastAcq-Channel_Fec_NB-Yolk')
+srcDir = os.path.join(dateDir, 'M1_D1')
+# os.listdir(srcDir)
+# print(os.listdir(srcDir))
+
+tifNames = [
+    '26-12-04_D1_PreF_0min_C1_20fps_Texp50ms_L30p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PreF_0min_C2_20fps_Texp50ms_L30p1_CSU642.ome.tf2', 
+    #
+    # '26-12-04_D1_PostF_3min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_7min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_12min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_16min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_20min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_24min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_28min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_32min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_37min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_42min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_47min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_52min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_57min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_62min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_67min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_72min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_77min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_82min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_87min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_92min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    #
+    # '26-12-04_D1_PostF_4min26_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_8min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_13min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_17min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_21min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',   
+    # '26-12-04_D1_PostF_25min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_29min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_33min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_38min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_43min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_48min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_53min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_58min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_63min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_68min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_73min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_78min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_83min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_88min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    # '26-12-04_D1_PostF_93min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    
+    ]
+
+tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+fileNames = [fN.split('.')[0] for fN in tifNames]
+
+
+# %%%% Run table autofill
+
+# autofill_SPT_Data(srcDir, tifNames, df_films_PATH)
+
+# %%%% Run new Tracking
+
+#### Settings
+Dict_TrackMate_Settings = {
+    'RADIUS_UM' : 0.8, 'THRESH_SPOT_QLT' : 0.25,
+    'THRESH_LINK_UM' : 0.25, 'THRESH_MIN_DURATION' : 30,
+    }
+
+NByolk_track_sequence(
+    srcDir, tifNames, df_films_PATH, 
+    Dict_fSuf, Dict_rP, Dict_pP, 
+    Dict_TrackMate_Settings, 
+    Do_Contours = True, Do_Tracking = True, 
+    Do_TrackCleaning = True, 
+    )
+
+
+# %%% 26-12-04_M2 - Ctrl
+
+# %%%% Settings
+
+dateDir = os.path.join(up.Path_IntraCellTracking, '26-12-04_FastAcq-Channel_Fec_NB-Yolk')
+srcDir = os.path.join(dateDir, 'M2_D3')
+# os.listdir(srcDir)
+print(os.listdir(srcDir))
+
+tifNames = [
+    '26-12-04_D3_PreF_0min_C1_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PreF_0min_C2_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PreF_0min_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    #
+    '26-12-04_D3_PostF_4min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_12min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_16min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_20min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_24min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_29min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_35min0_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_40min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_45min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_50min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_55min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_60min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_65min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_70min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_75min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_80min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_85min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    #
+    '26-12-04_D3_PostF_5min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-12-04_D3_PostF_13min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-12-04_D3_PostF_17min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_21min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_25min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_30min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_36min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_41min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_46min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
+    '26-12-04_D3_PostF_51min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_56min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
+    '26-12-04_D3_PostF_61min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_66min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_71min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_76min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_81min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    '26-12-04_D3_PostF_86min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    ]
+
+tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+fileNames = [fN.split('.')[0] for fN in tifNames]
+
+# %%%% Run table autofill
+
+# autofill_SPT_Data(srcDir, tifNames, df_films_PATH)
+
+# %%%% Run new Tracking
+
+#### Settings
+Dict_TrackMate_Settings = {
+    'RADIUS_UM' : 0.8, 'THRESH_SPOT_QLT' : 0.25,
+    'THRESH_LINK_UM' : 0.25, 'THRESH_MIN_DURATION' : 30,
+    }
+
+NByolk_track_sequence(
+    srcDir, tifNames, df_films_PATH, 
+    Dict_fSuf, Dict_rP, Dict_pP, 
+    Dict_TrackMate_Settings, 
+    Do_Contours = True, Do_Tracking = True, 
+    Do_TrackCleaning = True, 
+    )
+
+
+
+# %%% '26-12-04_M3 - LatB
+
+
+
 # %%% 26-10-28_D2-s - Ctrl ?
 
 # %%%% Settings
@@ -3564,6 +3728,10 @@ ax.set_xlabel(r'$\Delta t$ (s)')
 # ax.set_ylim([2e-3, 0.5e0])
 if len(fig_title)>0:
     fig.suptitle(fig_title)
+    
+
+
+
 
 # -----------------------------------------------------------------------------
 # %% -----
