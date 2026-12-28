@@ -928,8 +928,8 @@ def measure_and_correct_global_modes(df, fN, PixPerUm, FPS, xC, yC,
                     'rms_translation_um_per_s'  – scalar, rms translation speed [µm/s]
                     'mean_rotation_rad_per_s'   – scalar, mean |rotation| speed [rad/s]
                     'rms_breathing_um_per_s'    – scalar, rms breathing speed [µm/s]
-    df_corr     : input df with two extra columns 'x_corr' and 'y_corr'
-                    (copies of x, y when correct=False)
+    df_corr     : input df with columns 'x' and 'y' corrected for translation 
+                  (not rotations and breathing)
     """
     
     df = df.copy().sort_values(['particle', 'frame']).reset_index(drop=True)
@@ -1008,8 +1008,8 @@ def measure_and_correct_global_modes(df, fN, PixPerUm, FPS, xC, yC,
     # if correct:
     frame_to_idx = {f: i for i, f in enumerate(frames_sorted)}
     idx_col = df_corr['frame'].map(frame_to_idx).values
-    df_corr['x_corr'] = df_corr['x'].values - Translation_cum[idx_col, 0]
-    df_corr['y_corr'] = df_corr['y'].values - Translation_cum[idx_col, 1]
+    df_corr['x'] = df_corr['x'].values - Translation_cum[idx_col, 0]
+    df_corr['y'] = df_corr['y'].values - Translation_cum[idx_col, 1]
     # else:
         # df_corr['x_corr'] = df_corr['x'].values
         # df_corr['y_corr'] = df_corr['y'].values
@@ -1120,8 +1120,8 @@ def measure_and_correct_global_modes(df, fN, PixPerUm, FPS, xC, yC,
         df_eg2 = df_corr[df_corr['particle'] == pid_example].sort_values('frame')
         x1_eg  = df_eg['x'].values
         y1_eg  = df_eg['y'].values
-        x2_eg  = df_eg2['x_corr'].values
-        y2_eg  = df_eg2['y_corr'].values
+        x2_eg  = df_eg2['x'].values
+        y2_eg  = df_eg2['y'].values
         ax.plot((x1_eg - x1_eg[0]) / PixPerUm, (y1_eg - y1_eg[0]) / PixPerUm,
                 color='tab:blue', lw=0.8, label='raw')
         ax.plot((x2_eg - x2_eg[0]) / PixPerUm, (y2_eg - y2_eg[0]) / PixPerUm,

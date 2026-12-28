@@ -180,6 +180,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
         #### Make and save cell contours and masks
         if Do_Contours:
             print(pm.BRIGHTORANGE + '1. Contours step' + pm.NORMAL)
+            top = time.time()
             if Segmentation_Mode == 'cell-contour':
                 TT = range(0, nT, nT//100)
                 img = ufun.load_stack_region(tP, time_indices=TT)
@@ -229,7 +230,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
         #### Import & format tracks
         if Do_TrackCleaning:
             print(pm.BRIGHTORANGE + '3. Tracks formatting step' + pm.NORMAL)
-            img_0 = ufun.load_stack_region(tP, time_indices=[0])[0]
+            img_0 = ufun.load_stack_region(tP, time_indices=[nT//2])[0]
             
             rawTrackName = fN + Dict_fSuf['suf_rawTracks'] + '.xml'
             cleanTrackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
@@ -255,7 +256,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
         
         #### Global modes QC & drift correction       
         if Do_GlobalModesQC:
-            print(pm.BRIGHTORANGE + '3.7. Global modes QC & correction' + pm.NORMAL)
+            print(pm.BRIGHTORANGE + '4. Global modes QC & correction' + pm.NORMAL)
             
             cleanTrackName  = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
             cleanTrackPath  = os.path.join(Dict_rP['dir_cleanTracks'], cleanTrackName)
@@ -284,7 +285,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
             
             if Correct_Drift:
                 # Optionally save the corrected track file under a new suffix
-                # (downstream code can then choose between _PyTracks.csv and _PyTracks_GMcorr.csv)
+                # (downstream code can then choose between _PyTracks.csv and _PyTracks_XYcorr.csv)
                 xycorrTrackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
                 df_clean_corr.to_csv(
                     os.path.join(Dict_rP['dir_cleanTracks'], xycorrTrackName),
@@ -2293,50 +2294,49 @@ srcDir = os.path.join(dateDir, 'M1_D1')
 
 tifNames = [
     '26-12-04_D1_PreF_0min_C1_20fps_Texp50ms_L30p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PreF_0min_C2_20fps_Texp50ms_L30p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PreF_0min_C2_20fps_Texp50ms_L30p1_CSU642.ome.tf2', 
     #
-    # '26-12-04_D1_PostF_3min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_7min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_12min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_16min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_20min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_24min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_28min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_32min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_37min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
-    # '26-12-04_D1_PostF_42min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_47min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_52min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
-    # '26-12-04_D1_PostF_57min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_62min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_67min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
-    # '26-12-04_D1_PostF_72min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_77min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
-    # '26-12-04_D1_PostF_82min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
-    # '26-12-04_D1_PostF_87min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_92min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_3min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_7min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_12min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_16min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_20min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_24min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_28min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_32min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_37min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    '26-12-04_D1_PostF_42min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_47min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_52min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    '26-12-04_D1_PostF_57min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_62min1_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_67min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    '26-12-04_D1_PostF_72min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_77min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    '26-12-04_D1_PostF_82min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    '26-12-04_D1_PostF_87min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_92min0_C3_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
     #
-    # '26-12-04_D1_PostF_4min26_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_8min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_13min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_17min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_21min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',   
-    # '26-12-04_D1_PostF_25min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_29min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_33min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_38min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
-    # '26-12-04_D1_PostF_43min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_48min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_53min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_58min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_63min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_68min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_73min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_78min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
-    # '26-12-04_D1_PostF_83min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_88min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    # '26-12-04_D1_PostF_93min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
-    
+    '26-12-04_D1_PostF_4min26_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_8min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_13min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_17min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_21min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',   
+    '26-12-04_D1_PostF_25min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_29min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_33min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_38min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    '26-12-04_D1_PostF_43min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_48min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_53min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_58min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_63min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_68min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_73min43_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_78min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
+    '26-12-04_D1_PostF_83min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_88min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
+    '26-12-04_D1_PostF_93min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2', 
     ]
 
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
@@ -2359,8 +2359,8 @@ NByolk_track_sequence(
     srcDir, tifNames, df_films_PATH, 
     Dict_fSuf, Dict_rP, Dict_pP, 
     Dict_TrackMate_Settings, 
-    Do_Contours = True, Do_Tracking = True, 
-    Do_TrackCleaning = True, 
+    Do_Contours = False, Do_Tracking = False, 
+    Do_TrackCleaning = True, Do_GlobalModesQC = True,
     )
 
 
@@ -2391,10 +2391,11 @@ tifNames = [
     '26-12-04_D3_PostF_55min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     '26-12-04_D3_PostF_60min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     '26-12-04_D3_PostF_65min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_70min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_75min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_80min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_85min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # Cytokinesis below
+    # '26-12-04_D3_PostF_70min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_75min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_80min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_85min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     #
     '26-12-04_D3_PostF_5min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     '26-12-04_D3_PostF_13min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
@@ -2406,13 +2407,14 @@ tifNames = [
     '26-12-04_D3_PostF_41min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     '26-12-04_D3_PostF_46min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
     '26-12-04_D3_PostF_51min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_56min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
-    '26-12-04_D3_PostF_61min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_66min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_71min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_76min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_81min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_86min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # Cytokinesis below
+    # '26-12-04_D3_PostF_56min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
+    # '26-12-04_D3_PostF_61min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_66min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_71min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_76min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_81min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_86min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     ]
 
 tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
@@ -2434,8 +2436,8 @@ NByolk_track_sequence(
     srcDir, tifNames, df_films_PATH, 
     Dict_fSuf, Dict_rP, Dict_pP, 
     Dict_TrackMate_Settings, 
-    Do_Contours = True, Do_Tracking = True, 
-    Do_TrackCleaning = True, 
+    Do_Contours = False, Do_Tracking = False, 
+    Do_TrackCleaning = True, Do_GlobalModesQC = True,
     )
 
 
