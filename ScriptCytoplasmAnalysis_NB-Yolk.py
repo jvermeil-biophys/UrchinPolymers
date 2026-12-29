@@ -154,7 +154,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
                           Dict_TrackMate_Settings, 
                           Do_Contours = True, 
                           Do_Tracking = True, 
-                          Do_TrackCleaning = True,
+                          Do_TrackCleaning = True, Add_Intensity_Col = True,
                           Do_GlobalModesQC = True):
     
     DF_FILMS = pd.read_csv(df_films_path)
@@ -251,6 +251,15 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
                 RefImg = img_0, PLOT = True, SHOWPLOT = False, SAVEPLOT = True,
                 )
             
+            if Add_Intensity_Col:
+                print(pm.BRIGHTORANGE + '3.5. Int col...' + pm.NORMAL, end=' ')
+                top = time.time()
+                N = 5
+                df = tbca.add_intensity_column(df, tP, N,
+                    x_col='x', y_col='y', frame_col='frame',
+                    out_col='intensity')
+                print(pm.BRIGHTORANGE + f'Done in {time.time()-top:.3f}' + pm.NORMAL)
+                
             df.to_csv(os.path.join(Dict_rP['dir_cleanTracks'], cleanTrackName), index=False, sep = '\t')
             plt.close('all')
         
@@ -269,7 +278,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
             else:
                 xC, yC = nX / 2, nY / 2 # fall back to image centre if no centre logged
             
-            dict_qc, df_clean_corr = tbca.measure_and_correct_global_modes(
+            dict_qc, df_clean_corr = tbca.measure_and_correct_global_modes_V2(
                 df_clean, fN, PixPerUm, FPS,
                 xC = xC, yC = yC,
                 tau_qc = 1, n_ann  = 8,
@@ -2374,39 +2383,39 @@ srcDir = os.path.join(dateDir, 'M2_D3')
 print(os.listdir(srcDir))
 
 tifNames = [
-    '26-12-04_D3_PreF_0min_C1_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PreF_0min_C2_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PreF_0min_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    #
-    '26-12-04_D3_PostF_4min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_12min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_16min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_20min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_24min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_29min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_35min0_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_40min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_45min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_50min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_55min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_60min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_65min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PreF_0min_C1_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PreF_0min_C2_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PreF_0min_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # #
+    # '26-12-04_D3_PostF_4min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_12min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_16min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_20min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_24min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_29min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_35min0_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_40min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_45min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_50min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_55min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_60min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_65min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     # Cytokinesis below
     # '26-12-04_D3_PostF_70min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     # '26-12-04_D3_PostF_75min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     # '26-12-04_D3_PostF_80min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     # '26-12-04_D3_PostF_85min1_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     #
-    '26-12-04_D3_PostF_5min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    '26-12-04_D3_PostF_13min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
-    '26-12-04_D3_PostF_17min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_5min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-12-04_D3_PostF_13min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-12-04_D3_PostF_17min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     '26-12-04_D3_PostF_21min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_25min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_30min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_36min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_41min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
-    '26-12-04_D3_PostF_46min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
-    '26-12-04_D3_PostF_51min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_25min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_30min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_36min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_41min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
+    # '26-12-04_D3_PostF_46min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
+    # '26-12-04_D3_PostF_51min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
     # Cytokinesis below
     # '26-12-04_D3_PostF_56min43_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2',  
     # '26-12-04_D3_PostF_61min42_C5_20fps_Texp50ms_L20p1_CSU642.ome.tf2', 
@@ -2428,7 +2437,7 @@ fileNames = [fN.split('.')[0] for fN in tifNames]
 
 #### Settings
 Dict_TrackMate_Settings = {
-    'RADIUS_UM' : 0.8, 'THRESH_SPOT_QLT' : 0.25,
+    'RADIUS_UM' : 0.8, 'THRESH_SPOT_QLT' : 0.25, 
     'THRESH_LINK_UM' : 0.25, 'THRESH_MIN_DURATION' : 30,
     }
 
@@ -2437,7 +2446,7 @@ NByolk_track_sequence(
     Dict_fSuf, Dict_rP, Dict_pP, 
     Dict_TrackMate_Settings, 
     Do_Contours = False, Do_Tracking = False, 
-    Do_TrackCleaning = True, Do_GlobalModesQC = True,
+    Do_TrackCleaning = True, Add_Intensity_Col = True, Do_GlobalModesQC = True,
     )
 
 
