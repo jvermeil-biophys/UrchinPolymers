@@ -43,6 +43,7 @@ import matplotlib.pyplot as plt
 from shapely.geometry import MultiPoint, Polygon
 # from scipy.spatial import Delaunay # ConvexHull
 # from scipy.signal import savgol_filter
+from scipy.optimize import curve_fit
 from matplotlib.path import Path
 from scipy.spatial import cKDTree
 
@@ -319,7 +320,7 @@ def NByolk_track_sequence(srcDir, tifNames, df_films_path,
         #     driftArrayName = fN + Dict_fSuf['suf_drift']  + '.txt'
         #     np.savetxt(os.path.join(Dict_rP['dir_cleanTracks'], driftArrayName), Dxy_corr)
             
-        #     dcTrackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+        #     dcTrackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
         #     df2.to_csv(os.path.join(Dict_rP['dir_cleanTracks'], dcTrackName), sep='\t')
     
     
@@ -436,7 +437,7 @@ def NByolk_msd_compute(tifNames, df_films_path, df_res_name,
         if Do_PairMSD:
             print(pm.BRIGHTORANGE + '5. pair-MSD compute & fit step' + pm.NORMAL)            
             if Use_DriftCorrected:
-                trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+                trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
             else:
                 trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
             
@@ -630,7 +631,7 @@ def NByolk_imsd_compute(tifNames, df_films_path,
         #### Import tracks, run trackpy.imsd, fit MSD
         # rawTrackName = fN + Dict_fSuf['suf_rawTracks'] + '.xml'
         if Use_DriftCorrected:
-            trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+            trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
         else:
             trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
             
@@ -793,7 +794,7 @@ def NByolk_imsd_complete_pos(tifNames, df_films_path,
         #### Import tracks & df_imsd_fits
         # rawTrackName = fN + Dict_fSuf['suf_rawTracks'] + '.xml'
         if Use_DriftCorrected:
-            trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+            trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
         else:
             trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
             
@@ -937,7 +938,7 @@ def NByolk_ro_msd_compute(tifNames, df_films_path, df_res_name,
             xC, yC = Nx//2, Ny//2
 
         if Use_DriftCorrected:
-            trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+            trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
         else:
             trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
             
@@ -1128,8 +1129,150 @@ def NByolk_ro_msd_compute(tifNames, df_films_path, df_res_name,
         roMsdFitsName = fN + Dict_fSuf['suf_indivROMsdFits'] + '.csv'
         df_ro_fits.to_csv(os.path.join(Dict_rP['dir_ROMsd'], roMsdFitsName), index=False, sep='\t')
         print(f'{time.time()-top:.2f} s')
-        
 
+
+# Dict_rP = {
+#     'dir_segmentation': os.path.join(RES_DIR, 'segmentation'),
+#     'dir_rawTracks': os.path.join(RES_DIR, 'rawTracks'),
+#     'dir_cleanTracks': os.path.join(RES_DIR, 'cleanTracks'),
+#     'dir_msd': os.path.join(RES_DIR, 'MSD'),
+#     'dir_pairMsd': os.path.join(RES_DIR, 'Pair-MSD'),
+#     'dir_indivMsd': os.path.join(RES_DIR, 'Indiv-MSD'),
+#     'dir_ROMsd': os.path.join(RES_DIR, 'RO-MSD'),
+#     'dir_corrCoefs': os.path.join(RES_DIR, 'Correlations-coefs')
+#     }
+
+# Dict_pP = {
+#     'dir_trackFig': os.path.join(FIG_DIR, 'Tracking'),
+#     'dir_segmentFig': os.path.join(FIG_DIR, 'Segmentation'),
+#     'dir_globalModesFig': os.path.join(FIG_DIR, 'Global modes QC'),
+#     'dir_diverseFig': os.path.join(FIG_DIR, 'Diverse'),
+#     'dir_corrCoefs': os.path.join(FIG_DIR, 'Correlations-coefs'),
+#     'dir_maps': os.path.join(FIG_DIR, 'Spatial-maps'),
+#     }
+
+# df_cells_PATH = os.path.join(RES_DIR, 'SPT_Data_Cells.csv')
+# df_films_PATH = os.path.join(RES_DIR, 'SPT_Data_Films.csv')
+
+# DF_CELLS = pd.read_csv(df_cells_PATH)
+# DF_FILMS = pd.read_csv(df_films_PATH)
+
+# Dict_fSuf = {
+#     'suf_contour' : '_cellContour',
+#     'suf_handContour' :  '_handContour',
+#     'suf_mask' : '_cellMask',
+#     'suf_rawTracks' : '_TmTracks',
+#     'suf_cleanTracks' : '_PyTracks',
+#     'suf_drift' : '_XYdrift',
+#     'suf_globalModes' : '_GlobalModes',
+#     'suf_cleanTracks_XYcorr' : '_PyTracks_XYcorr',
+#     'suf_globalMsd' : '_GlobalMsd',
+#     'suf_globalMsdFits' : '_GlobalMsdFits',
+#     'suf_globalPairMsd' : '_GlobalPairMsd',
+#     'suf_globalPairMsdFits' : '_GlobalPairMsdFits',
+#     'suf_indivMsd' : '_IndivMsd',
+#     'suf_indivMsdFits' : '_IndivMsdFits',
+#     'suf_globalROMsd' : '_GlobalRO-Msd',
+#     'suf_indivROMsd' : '_IndivRO-Msd',
+#     'suf_indivROMsdFits' : '_IndivRO-MsdFits',
+#     }
+
+def NByolk_Dynamics_Pipeline(df_films, Dict_rP, Dict_pP, Dict_fSuf,
+                             res_name = 'Results_Co_01.csv',
+                             Do_Analysis = True,
+                             Fit_Results = True):
+    tifNames = df_films['tN'].to_numpy()
+    rootNames = [tN.split('.')[0] for tN in tifNames]
+    dirTracks = Dict_rP['dir_cleanTracks']
+    res_path = os.path.join(RES_DIR, res_name)
+    if os.path.isfile(res_path):
+        df_res = pd.read_csv(res_path)
+    else:
+        df_res = pd.DataFrame({})
+    
+    # Main loop
+    for i in len(rootNames):
+        rN, tN = rootNames[i], tifNames[i]
+        
+        # read meta data
+        idx = df_films[df_films['tN'] == tN].index[0]
+        PixPerUm = df_films.loc[idx, 'PixPerUm']
+        FPS = df_films.loc[idx, 'FPS']
+        Use_DriftCorrected = df_films.loc[idx, 'drift_correction']
+        max_Dt_s = df_films.loc[idx, 'msd_max_Dt_s']
+        lowDt_upper = df_films.loc[idx, 'msd_lowDt_upper_s']
+        highDt_lower = df_films.loc[idx, 'msd_highDt_lower_s']
+        pairMSD_Dt_s = df_films.loc[idx, 'pMsd_max_Dt_s']
+        pairMSD_dist_th_um = df_films.loc[idx, 'pMSD_dist_th_um']
+        
+        # open relevant files
+        contourName = rN + Dict_fSuf['suf_contour'] + '.npy'
+        contour = np.load(os.path.join(Dict_rP['dir_segmentation'], contourName))
+        [yG, xG] = tbca.get_contour_barycenter(contour)
+        
+        cleanTrackName = rN + Dict_fSuf['suf_cleanTracks'] + '.csv'
+        df = pd.read_csv(os.path.join(Dict_rP['dir_cleanTracks'], cleanTrackName))
+        if Use_DriftCorrected:
+            cleanTrackName_XYcorr = rN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
+            df_XYcorr = pd.read_csv(os.path.join(Dict_rP['dir_cleanTracks'], cleanTrackName_XYcorr))
+        else:
+            df_XYcorr = df.copy()
+            
+        # compute normal emsd
+        msdName = fN + Dict_fSuf['suf_globalMsd'] + '.csv'
+        msdFitsName = fN + Dict_fSuf['suf_globalMsdFits']
+
+        msd_N_tracks = len(df['particle'].unique())
+        
+        max_lagtime = int(max_Dt_s * FPS)
+        res_emsd = tp.motion.emsd(df_XYcorr, 1/PixPerUm, FPS, max_lagtime=max_lagtime).reset_index()
+        res_emsd.to_csv(os.path.join(Dict_rP['dir_msd'], msdName), index=False, sep='\t')
+        
+        # compute Full, R and OR dynamics
+        for PROJ in ['full', 'r', 'theta']:
+            out = tbca.compute_displacement_correlations(
+                df, PixPerUm, FPS, xC, yC, xG, yG,
+                tau_s_list     = [0.2, 0.4, 0.5, 1.0, 2.0, 4.0, 5.0, 10.0],
+                R_bin_edges_um = np.arange(2, 16, 2),
+                projection     = PROJ,
+                correct_modes  = True,
+                correct_xy     = True,
+                correct_r      = True,
+                correct_rot    = True,
+                n_ann_modes    = 6,
+                rbar_min_um    = 2.0,
+                R_min_um       = 1.5,
+                null_shift_s   = 30.0,
+                null_match_um  = 1.5,
+                origin_step    = 20)
+            
+            tau_s_arr, R_centers_um, C, rho, M, pMSD, MSD = out
+            d_corr = {'tau_s_arr':tau_s_arr, 
+                      'R_centers_um':R_centers_um, 
+                      'C':C, 'rho':rho, 'M':M, 
+                      'pMSD':pMSD, 'MSD':MSD}
+            np.savez(rN + '_Corr-'+PROJ, **d_corr) #### HERE !!!
+            
+            tau_0, R_0 = 2.0, 4.0 # sec, µm
+            out = tbca.compute_displacement_correlations(
+                df, PixPerUm, FPS, xC, yC,
+                tau_s_list     = [tau_0],
+                R_bin_edges_um = np.array([1.0, R_0]),
+                projection     = PROJ,
+                correct_modes  = True,
+                correct_xy     = True,
+                correct_r      = True,
+                correct_rot    = True,
+                n_ann_modes    = 6,
+                rbar_min_um    = 2.0,
+                R_min_um       = 1.5,
+                null_shift_s   = 30.0,
+                null_match_um  = 1.5,
+                origin_step    = 20)
+            
+            tau_s_arr, R_centers_um, C, rho, M, pMSD, MSD = out
+        
+    
 
 # %% Data functions
 
@@ -1191,7 +1334,7 @@ def import_and_plot_MSD(fileNames, #tifPaths,
         # if not Use_DriftCorrected:
         #     trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
         # else:
-        #     trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+        #     trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
         # df = pd.read_csv(os.path.join(dstDir, trackName), sep='\t')
         
         res_emsd = pd.read_csv(os.path.join(Dict_rP['dir_msd'], msdName), sep='\t')
@@ -1972,7 +2115,7 @@ def NByolk_explore_zone_shape_compute(tifNames, Dict_rP, df_films_path,
             xc_poly, yc_poly = poly.centroid.xy
             X_MTcenter, Y_MTcenter = int(xc_poly[0]), int(yc_poly[0])
 
-        trackName = fN + (Dict_fSuf['suf_cleanTracks_DriftCorr'] if Use_DriftCorrected
+        trackName = fN + (Dict_fSuf['suf_cleanTracks_XYcorr'] if Use_DriftCorrected
                           else Dict_fSuf['suf_cleanTracks']) + '.csv'
         df = pd.read_csv(os.path.join(Dict_rP['dir_cleanTracks'], trackName), sep='\t')
 
@@ -2193,7 +2336,7 @@ def plot_displacement_correlations(tau_s_arr, R_centers_um, C, rho, C_null,
         valid     = np.isfinite(C_fit_row)
 
         if valid.sum() >= 3:
-            from scipy.optimize import curve_fit
+            
             
             try:
                 R_fit  = R_centers_um[valid]
@@ -2897,16 +3040,18 @@ NByolk_ro_msd_compute(tifNames, df_films_PATH, df_res_name,
 # %%%% Test -> Compute correl
 
 dateDir = os.path.join(up.Path_IntraCellTracking, '26-09-30_FastAcq-Channel_Fec_NB-Yolk')
-srcDir = os.path.join(dateDir, 'D1')
+# srcDir = os.path.join(dateDir, 'D1')
 
 tifNames = [
-    '26-09-30_D1_PreF_C1_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    # '26-09-30_D1_PreF_C1_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
+    '26-12-04_D1_PreF_0min_C2_20fps_Texp50ms_L30p1_CSU642.ome.tf2',
+    # '26-12-04_D1_PostF_13min42_C4_20fps_Texp50ms_L50p1_CSU642.ome.tf2',
     # '26-09-30_D1_PreF_C2_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     # '26-09-30_D1_PreF_C3_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     # '26-09-30_D1_PostF_13min_C4_20fps_Texp50ms_L20p1_CSU642.ome.tf2',
     ]
 
-tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
+# tifPaths = [os.path.join(srcDir, tifName) for tifName in tifNames]
 fileNames = [fN.split('.')[0] for fN in tifNames]
 
 DF_FILMS = pd.read_csv(df_films_PATH)
@@ -2915,13 +3060,13 @@ for i in range(len(fileNames)):
     # tP = tifPaths[i]
     print(pm.CYAN + f'\nFile {i+1:.0f}/{len(fileNames):.0f} - {fN}' + pm.NORMAL)
     
-    try:
-        DF_RES = pd.read_csv(os.path.join(RES_DIR, df_res_name + '.csv')).reset_index(drop=True)
-    except:
-        DF_RES = pd.DataFrame({})
+    # try:
+    #     DF_RES = pd.read_csv(os.path.join(RES_DIR, df_res_name + '.csv')).reset_index(drop=True)
+    # except:
+    #     DF_RES = pd.DataFrame({})
         
-    if ('tN' not in DF_RES.columns) or (tN not in DF_RES['tN'].to_numpy()):
-        DF_RES.loc[len(DF_RES), 'tN'] = tN
+    # if ('tN' not in DF_RES.columns) or (tN not in DF_RES['tN'].to_numpy()):
+    #     DF_RES.loc[len(DF_RES), 'tN'] = tN
     
     idx = DF_FILMS[DF_FILMS['tN'] == tN].index[0]
     PixPerUm = DF_FILMS.loc[idx, 'PixPerUm']
@@ -2943,36 +3088,68 @@ for i in range(len(fileNames)):
     trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
     df = pd.read_csv(os.path.join(Dict_rP['dir_cleanTracks'], trackName), sep='\t')
     
-    for PROJ in ['full', 'r', 'theta',]:
+    trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
+    df_DC = pd.read_csv(os.path.join(Dict_rP['dir_cleanTracks'], trackName), sep='\t')
+    
+    for PROJ in ['full']: #, 'r', 'theta',]:
     # PROJ = 'r' # 'full', 'r', 'theta',
 
-        out = tbca.compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
-                                                      tau_s_list     = [0.2, 0.5, 2.0, 5.0, 10.0,],
-                                                      R_bin_edges_um = np.arange(2, 16, 1),
-                                                      projection     = PROJ, # 'full', 'r', 'theta',
-                                                      correct_modes  = True,
-                                                      correct_xy     = True,
-                                                      correct_r      = True,
-                                                      correct_rot    = True,
-                                                      n_ann_modes    = 5,
-                                                      rbar_min_um    = 3.0,
-                                                      R_min_um       = 1.8,
-                                                      null_shift_s   = 30.0,
-                                                      null_match_um  = 1.5,
-                                                      origin_step    = 40)
+        out = tbca.compute_displacement_correlations(
+            df, PixPerUm, FPS, xC, yC,
+            tau_s_list     = [0.2, 0.4, 0.5, 0.8, 1.0, 2.0, 4.0, 5.0, 10.0],
+            R_bin_edges_um = np.arange(2, 16, 2),
+            projection     = PROJ, # 'full', 'r', 'theta',
+            correct_modes  = True,
+            correct_xy     = True,
+            correct_r      = True,
+            correct_rot    = True,
+            n_ann_modes    = 6,
+            rbar_min_um    = 2.0,
+            R_min_um       = 1.5,
+            null_shift_s   = 30.0,
+            null_match_um  = 1.5,
+            origin_step    = 20)
         
-        tau_s_arr, R_centers_um, C, rho, C_null, rho_null, M = out
-    
+        tau_s_arr, R_centers_um, C, rho, C_null, rho_null, M, pMSD, MSD = out
+        
+        #### Consistency test
+        
+        fig, axes = plt.subplots(1, 2, figsize = (8, 4))
+        ax = axes[0]
+        ax.set_xscale('log')
+        ax.set_yscale('log')
+        ax.plot(tau_s_arr, MSD, ls='-', marker='o', color='r')
+        ax.plot(tau_s_arr, M[:, 0], ls='-', marker='s', color='r')
+        ax.plot(tau_s_arr, pMSD[:, 0]/2, ls='-', marker='o', color='b')
+        ax.plot(tau_s_arr, C[:, 0], ls='-', marker='o', color='g')
+        ax.plot(tau_s_arr, pMSD[:, 0]/2 + C[:, 0], ls='-', marker='o', color='orange', markersize=3)
+        
+        ax = axes[1]
+        ax.set_xscale('log')
+        ax.set_ylim([0, 1.1])
+        ax.axhline(1, color='k',)
+        ax.plot(tau_s_arr, pMSD[:, 0]/(2*M[:, 0]), ls='-', marker='o', color='b')
+        ax.plot(tau_s_arr, C[:, 0]/(M[:, 0]), ls='-', marker='o', color='g')
+        
+        # tpMSD = tp.motion.emsd(df, 1/PixPerUm, FPS, max_lagtime=int(5.0*FPS)).reset_index()
+        # tpMSD_DC = tp.motion.emsd(df_DC, 1/PixPerUm, FPS, max_lagtime=int(5.0*FPS)).reset_index()
+        # ax.plot(tpMSD.lagt, tpMSD.msd, ls='-', marker='v', color='b', markersize=3)
+        # ax.plot(tpMSD_DC.lagt, tpMSD_DC.msd, ls='-', marker='v', color='g', markersize=3)
+        plt.show()
+        
+        #
     
         out_plot = plot_displacement_correlations(tau_s_arr, R_centers_um, C, rho, C_null,
                                            projection      = PROJ,
                                            fit_exp         = True,
-                                           fit_tau_s       = 5,
+                                           fit_tau_s       = 2.0,
                                            SHOWPLOT        = True,
                                            SAVEPLOT        = True,
                                            figDir          = Dict_pP['dir_corrCoefs'],
                                            figName         = fN + f'_{PROJ}_corr2',
                                            fig_title       = '')
+
+
 
 # %%%% Test -> Compute correl
 
@@ -3713,7 +3890,7 @@ for i in range(len(fileNames)):
     # if not Use_DriftCorrected:
     #     trackName = fN + Dict_fSuf['suf_cleanTracks'] + '.csv'
     # else:
-    #     trackName = fN + Dict_fSuf['suf_cleanTracks_DriftCorr'] + '.csv'
+    #     trackName = fN + Dict_fSuf['suf_cleanTracks_XYcorr'] + '.csv'
     # df = pd.read_csv(os.path.join(dstDir, trackName), sep='\t')
     
     res_emsd = pd.read_csv(os.path.join(Dict_rP['dir_msd'], msdName), sep='\t')
@@ -4005,7 +4182,7 @@ Dict_fSuf = {
     'suf_mask' : '_cellMask',
     'suf_rawTracks' : '_TmTracks',
     'suf_cleanTracks' : '_PyTracks',
-    'suf_cleanTracks_DriftCorr' : '_PyTracks2',
+    'suf_cleanTracks_XYcorr' : '_PyTracks2',
     'suf_drift' : '_XYdrift',
     'suf_globalMsd' : '_GlobalMsd',
     'suf_globalMsdFits' : '_GlobalMsdFits',

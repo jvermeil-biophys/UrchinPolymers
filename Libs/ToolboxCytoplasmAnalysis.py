@@ -2375,20 +2375,721 @@ def compute_pairwise_MSD(df, PixPerUm, FPS, Nframes,
 #   mean Δr_r [breathing] and mean Δr_θ [rotation].  Each mode is independently togglable.
 
 
-def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
-                                      tau_s_list     = [0.2, 0.5, 2.0, 5.0],
-                                      R_bin_edges_um = np.arange(2, 22, 1),
-                                      projection     = 'full',
-                                      correct_modes  = True,
-                                      correct_xy     = True,
-                                      correct_r      = True,
-                                      correct_rot    = True,
-                                      n_ann_modes    = 8,
-                                      rbar_min_um    = 3.0,
-                                      R_min_um       = 2.0,
-                                      null_shift_s   = 30.0,
-                                      null_match_um  = 1.5,
-                                      origin_step    = 20):
+# def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
+#                                       tau_s_list     = [0.2, 0.5, 2.0, 5.0],
+#                                       R_bin_edges_um = np.arange(2, 22, 1),
+#                                       projection     = 'full',
+#                                       correct_modes  = True,
+#                                       correct_xy     = True,
+#                                       correct_r      = True,
+#                                       correct_rot    = True,
+#                                       n_ann_modes    = 8,
+#                                       rbar_min_um    = 3.0,
+#                                       R_min_um       = 2.0,
+#                                       null_shift_s   = 30.0,
+#                                       null_match_um  = 1.5,
+#                                       origin_step    = 20):
+#     """
+#     Compute displacement correlation C(tau, R) and rho(tau, R).
+
+#     Parameters
+#     ----------
+#     df              : DataFrame with columns ['frame', 'x', 'y', 'particle'], positions in pixels.
+#     PixPerUm        : pixel-per-micron scale.
+#     FPS             : frames per second.
+#     xC, yC          : centre of the polar coordinate system (pixels).
+#     tau_s_list      : list of lag times in seconds.
+#     R_bin_edges_um  : 1-D array of bin edges for the inter-particle distance R (µm).
+#     projection      : 'full'  – tensor trace C_xx + C_yy  (Δr_i · Δr_j dot product, lab frame)
+#                       'r'     – project on ê_r at the pair barycenter → C_rr
+#                       'theta' – project on ê_θ at the pair barycenter → C_θθ
+#                       # TAG: 'L' and 'T' (pair-frame longitudinal/transverse) to be added here
+#     correct_modes   : if True, subtract global modes before computing correlations.
+#     correct_xy      : subtract mean (Δx, Δy) per origin [translation].
+#     correct_r       : subtract mean Δr_r per annulus [breathing].
+#     correct_rot     : subtract mean Δr_θ per annulus [rotation].
+#     n_ann_modes     : number of equal-population annular bins for mode subtraction.
+#     rbar_min_um     : exclude pairs whose barycenter is closer than this to the centre.
+#     R_min_um        : exclude pairs closer than this (risk of detection overlaps).
+#     null_shift_s    : time shift for the null model (seconds).
+#     null_match_um   : max spatial distance for the nearest-neighbour match in the null model.
+#     origin_step     : subsample origins; only frames where (frame - f_min) % origin_step == 0
+#                       are used.
+
+#     Returns
+#     -------
+#     tau_s_arr    : 1-D array, lag times (s), shape (n_tau,)
+#     R_centers_um : 1-D array, bin centres (µm), shape (n_R,)
+#     C            : 2-D array, covariance, shape (n_tau, n_R)
+#     rho          : 2-D array, correlation coefficient, shape (n_tau, n_R)
+#     C_null       : 2-D array, null-model covariance, shape (n_tau, n_R)
+#     rho_null     : 2-D array, null-model rho = C_null / sqrt(Var_i * Var_j),
+#     M            : 2-D array, average raw second moment of pair members, shape (n_tau, n_R).
+#                    M = ½(<a_i²> + <a_j²>), i.e. the per-component MSD estimated on the
+#                    same pair sample as C and rho.  The ratio C/M gives the collective
+#                    fraction of the displacement variance for each (tau, R) bin (section 4.6).
+#                    where Var_i and Var_j come from the REAL data (same denominator
+#                    as rho), so that rho and rho_null are directly comparable.  ### TAG_RHO_NULL
+#     """
+
+#     df = df.sort_values(['particle', 'frame']).reset_index(drop=True)
+#     UmPerPix = 1.0 / PixPerUm
+
+#     # Lag times in frames, deduplicated
+#     seen = set()
+#     tau_frames_unique = []
+#     for tau_s in tau_s_list:
+#         t = int(round(tau_s * FPS))
+#         if not t in seen:
+#             tau_frames_unique.append(t)
+#             seen.add(t)
+
+#     n_tau        = len(tau_frames_unique)
+#     n_R          = len(R_bin_edges_um) - 1
+#     R_centers_um = 0.5 * (R_bin_edges_um[:-1] + R_bin_edges_um[1:])
+#     tau_s_arr    = np.array([t / FPS for t in tau_frames_unique])
+
+#     # Positions in µm, centred on (xC, yC)
+#     frames_all   = df['frame'].values
+#     x_um_all     = (df['x'].values - xC) * UmPerPix
+#     y_um_all     = (df['y'].values - yC) * UmPerPix
+#     particle_all = df['particle'].values
+
+#     frames_unique = np.unique(frames_all)
+#     frame_to_rows = {f: np.where(frames_all == f)[0] for f in frames_unique}
+
+#     null_shift_fr = int(round(null_shift_s * FPS))
+#     f_min = int(frames_unique.min())
+#     f_max = int(frames_unique.max())
+#     f_range = f_max - f_min + 1
+
+#     # Equal-population annular edges for mode subtraction
+#     r_all        = np.hypot(x_um_all, y_um_all)
+#     ann_edges_um = np.quantile(r_all[r_all > 0], np.linspace(0, 1, n_ann_modes + 1))
+#     ann_edges_um[0]  -= 1e-6
+#     ann_edges_um[-1] += 1e-6
+
+#     # --- accumulators ---
+#     # Scalar projections ('r', 'theta'):
+#     #   S_ai, S_aj  : Σ a_i,  Σ a_j
+#     #   S_ai2, S_aj2: Σ a_i², Σ a_j²
+#     #   S_aiaj      : Σ a_i*a_j
+#     #
+#     # Full projection ('full'):
+#     #   S_ai, S_aj  : Σ Δx_i, Σ Δx_j         (x-component mean for bias correction)
+#     #   S_bi, S_bj  : Σ Δy_i, Σ Δy_j         (y-component mean for bias correction)
+#     #   S_ai2, S_aj2: Σ |Δr_i|², Σ |Δr_j|²   (for variance)
+#     #   S_aiaj      : Σ (Δr_i · Δr_j)         (dot product cross term)
+#     # C_full = S_aiaj/n - (S_ai/n)(S_aj/n) - (S_bi/n)(S_bj/n)
+#     # Var_i  = S_ai2/n  - (S_ai/n)²        - (S_bi/n)²
+
+#     def _empty():
+#         return np.zeros((n_tau, n_R), dtype=np.float64)
+
+#     S_ai   = _empty(); S_aj   = _empty()
+#     S_bi   = _empty(); S_bj   = _empty()   # y-component means (only used for 'full')
+#     S_ai2  = _empty(); S_aj2  = _empty()
+#     S_aiaj = _empty(); S_n    = _empty()
+
+#     S_ai_null   = _empty(); S_aj_null   = _empty()
+#     S_bi_null   = _empty(); S_bj_null   = _empty()
+#     S_ai2_null  = _empty(); S_aj2_null  = _empty()
+#     S_aiaj_null = _empty(); S_n_null    = _empty()
+
+#     is_full = (projection == 'full')
+
+#     # ----- main loop over lag times -----
+#     for tau_idx, tau_fr in enumerate(tau_frames_unique):
+
+#         origins = frames_unique[frames_unique + tau_fr <= f_max]
+#         origins = origins[(origins - f_min) % origin_step == 0]
+
+#         for o in origins:
+#             rows_i = frame_to_rows.get(o,         None)
+#             rows_j = frame_to_rows.get(o + tau_fr, None)
+#             if rows_i is None or rows_j is None:
+#                 continue
+
+#             # particles present at both t=o and t=o+tau
+#             pid_i = particle_all[rows_i]; pid_j = particle_all[rows_j]
+#             pid_common = np.intersect1d(pid_i, pid_j)
+#             if len(pid_common) < 2:
+#                 continue
+
+#             # sort both sets so particle ordering matches
+#             si = np.argsort(pid_i[np.isin(pid_i, pid_common)])
+#             sj = np.argsort(pid_j[np.isin(pid_j, pid_common)])
+#             idx_i = rows_i[np.isin(pid_i, pid_common)][si]
+#             idx_j = rows_j[np.isin(pid_j, pid_common)][sj]
+
+#             x0 = x_um_all[idx_i]
+#             y0 = y_um_all[idx_i]
+#             dx = x_um_all[idx_j] - x0
+#             dy = y_um_all[idx_j] - y0
+
+#             # ---- global mode subtraction ----
+#             if correct_modes:
+#                 dx, dy = _subtract_global_modes(x0, y0, dx, dy, ann_edges_um,
+#                                                 correct_xy, correct_r, correct_rot)
+
+#             # ---- null-model origin o' ----
+#             o_null_target = int((o - f_min + null_shift_fr) % f_range + f_min)
+#             o_null = frames_unique[np.argmin(np.abs(frames_unique - o_null_target))]
+#             if abs(o_null - o) < null_shift_fr // 2:
+#                 o_null = None
+#             if o_null is not None and frame_to_rows.get(o_null + tau_fr) is None:
+#                 o_null = None
+
+#             # ---- pair geometry ----
+#             pts    = np.c_[x0, y0]
+#             tree_i = cKDTree(pts)
+#             pairs  = tree_i.query_pairs(R_bin_edges_um[-1], output_type='ndarray')
+#             if len(pairs) == 0:
+#                 continue
+
+#             p, q = pairs[:, 0], pairs[:, 1]
+#             bx = (x0[p] + x0[q]) / 2;  by = (y0[p] + y0[q]) / 2
+#             rb = np.hypot(bx, by)
+#             R  = np.hypot(x0[q] - x0[p], y0[q] - y0[p])
+
+#             keep = (R >= R_min_um) & (rb >= rbar_min_um)
+#             p, q, R, bx, by, rb = p[keep], q[keep], R[keep], bx[keep], by[keep], rb[keep]
+#             if len(p) == 0:
+#                 continue
+
+#             iR       = np.digitize(R, R_bin_edges_um) - 1
+#             in_range = (iR >= 0) & (iR < n_R)
+#             p, q, iR, bx, by, rb = [v[in_range] for v in (p, q, iR, bx, by, rb)]
+#             if len(p) == 0:
+#                 continue
+
+#             # ---- per-pair quantities ----
+#             if is_full:
+#                 # a = Δx (for mean bias), b = Δy (for mean bias)
+#                 # ai2 = |Δr|² (for variance), cross = Δr_i · Δr_j
+#                 ai = dx[p]; aj = dx[q]          # x-components (bias terms)
+#                 bi = dy[p]; bj = dy[q]          # y-components (bias terms)
+#                 ai2 = dx[p]**2 + dy[p]**2       # |Δr_i|²
+#                 aj2 = dx[q]**2 + dy[q]**2       # |Δr_j|²
+#                 cross = dx[p]*dx[q] + dy[p]*dy[q]  # Δr_i · Δr_j
+#             else:
+#                 a   = _project(x0, y0, dx, dy, projection)
+#                 ai  = a[p]; aj = a[q]
+#                 bi  = None; bj = None
+#                 ai2 = ai**2; aj2 = aj**2
+#                 cross = ai * aj
+
+#             # ---- accumulate ----
+#             for k_R in range(n_R):
+#                 m = iR == k_R
+#                 if not m.any():
+#                     continue
+#                 S_ai  [tau_idx, k_R] += ai[m].sum()
+#                 S_aj  [tau_idx, k_R] += aj[m].sum()
+#                 S_ai2 [tau_idx, k_R] += ai2[m].sum()
+#                 S_aj2 [tau_idx, k_R] += aj2[m].sum()
+#                 S_aiaj[tau_idx, k_R] += cross[m].sum()
+#                 S_n   [tau_idx, k_R] += m.sum()
+#                 if is_full:
+#                     S_bi[tau_idx, k_R] += bi[m].sum()
+#                     S_bj[tau_idx, k_R] += bj[m].sum()
+
+#             # ---- null model ----
+#             if o_null is not None:
+#                 rows_null_0   = frame_to_rows[o_null]
+#                 rows_null_tau = frame_to_rows[o_null + tau_fr]
+
+#                 # Keep only particles present at both null frames (same intersection
+#                 # logic as for the real origin above)
+#                 pid_null_0   = particle_all[rows_null_0]
+#                 pid_null_tau = particle_all[rows_null_tau]
+#                 pid_null_common = np.intersect1d(pid_null_0, pid_null_tau)
+
+#                 sn0  = np.argsort(pid_null_0  [np.isin(pid_null_0,   pid_null_common)])
+#                 snt  = np.argsort(pid_null_tau [np.isin(pid_null_tau, pid_null_common)])
+#                 idx_null_0   = rows_null_0  [np.isin(pid_null_0,   pid_null_common)][sn0]
+#                 idx_null_tau = rows_null_tau[np.isin(pid_null_tau, pid_null_common)][snt]
+
+#                 x0_no   = x_um_all[idx_null_0]; y0_no   = y_um_all[idx_null_0]
+#                 dx_null = x_um_all[idx_null_tau] - x0_no
+#                 dy_null = y_um_all[idx_null_tau] - y0_no
+
+#                 if correct_modes:
+#                     dx_null, dy_null = _subtract_global_modes(
+#                         x0_no, y0_no, dx_null, dy_null, ann_edges_um,
+#                         correct_xy, correct_r, correct_rot)
+
+#                 # nearest neighbour in null frame for every particle i at origin o
+#                 tree_null      = cKDTree(np.c_[x0_no, y0_no])
+#                 dist_nn, idx_nn = tree_null.query(pts, k=1)
+#                 matched        = dist_nn < null_match_um
+
+#                 dx_nn = dx_null[idx_nn]; dy_nn = dy_null[idx_nn]
+
+#                 if is_full:
+#                     # null aj = Δx_null[j_match], bj = Δy_null[j_match]
+#                     # cross_null = Δr_i(real) · Δr_j(null)
+#                     pass    # computed inside the R-bin loop below
+#                 else:
+#                     a_null = _project(x0_no[idx_nn], y0_no[idx_nn], dx_nn, dy_nn, projection)
+
+#                 for k_R in range(n_R):
+#                     m   = iR == k_R
+#                     if not m.any():
+#                         continue
+#                     p_m = p[m]; q_m = q[m]
+#                     ok  = matched[p_m] & matched[q_m]
+#                     if not ok.any():
+#                         continue
+
+#                     if is_full:
+#                         ai_n    = dx[p_m[ok]];         aj_n  = dx_nn[q_m[ok]]
+#                         bi_n    = dy[p_m[ok]];         bj_n  = dy_nn[q_m[ok]]
+#                         ai2_n   = ai_n**2 + bi_n**2
+#                         aj2_n   = aj_n**2 + bj_n**2
+#                         cross_n = ai_n*aj_n + bi_n*bj_n
+#                     else:
+#                         ai_n    = ai[m][ok]
+#                         aj_n    = a_null[q_m[ok]]
+#                         bi_n    = None; bj_n = None
+#                         ai2_n   = ai_n**2; aj2_n = aj_n**2
+#                         cross_n = ai_n * aj_n
+
+#                     S_ai_null  [tau_idx, k_R] += ai_n.sum()
+#                     S_aj_null  [tau_idx, k_R] += aj_n.sum()
+#                     S_ai2_null [tau_idx, k_R] += ai2_n.sum()
+#                     S_aj2_null [tau_idx, k_R] += aj2_n.sum()
+#                     S_aiaj_null[tau_idx, k_R] += cross_n.sum()
+#                     S_n_null   [tau_idx, k_R] += ok.sum()
+#                     if is_full:
+#                         S_bi_null[tau_idx, k_R] += bi_n.sum()
+#                         S_bj_null[tau_idx, k_R] += bj_n.sum()
+
+#     # ----- compute C, rho, C_null, rho_null -----
+
+#     def _C_rho(S_ai, S_aj, S_bi, S_bj, S_ai2, S_aj2, S_aiaj, S_n, full):
+#         """
+#         C   = <a_i * a_j>  -  <a_i><a_j>
+#         Var = <a_i²> - <a_i>²
+#         rho = C / sqrt(Var_i * Var_j)
+#         For 'full': a = Δx (bias/variance use both Δx and Δy components).
+#         """
+#         nn   = np.where(S_n > 0, S_n, np.nan)
+#         mi   = S_ai  / nn;  mj  = S_aj  / nn
+#         mi2  = S_ai2 / nn;  mj2 = S_aj2 / nn
+#         mij  = S_aiaj / nn
+#         if full:
+#             myi  = S_bi / nn;  myj = S_bj / nn
+#             Ci   = mi2 - mi**2 - myi**2
+#             Cj   = mj2 - mj**2 - myj**2
+#             C    = mij - mi*mj - myi*myj
+#         else:
+#             Ci   = mi2 - mi**2
+#             Cj   = mj2 - mj**2
+#             C    = mij - mi*mj
+#         denom = np.sqrt(np.abs(Ci * Cj))
+#         rho   = np.where(denom > 0, C / denom, np.nan)
+#         # M = ½(<a_i²> + <a_j²>) : average raw second moment of the two pair members.
+#         # For 'full': mi2 = <|Δr_i|²>, so M = ½(<|Δr_i|²> + <|Δr_j|²>).
+#         # For 'r'/'theta': M = ½(<(u·Δr_i)²> + <(u·Δr_j)²>) = per-component MSD on the pair sample.
+#         # Uses the raw second moment (not centred), matching the report's definition (section 4.6).
+#         M     = 0.5 * (mi2 + mj2)
+#         return C, rho, denom, M
+
+#     C, rho, denom, M = _C_rho(S_ai,      S_aj,      S_bi,      S_bj,
+#                                          S_ai2,      S_aj2,      S_aiaj,      S_n,      is_full)
+#     C_null, _, _, _  = _C_rho(S_ai_null,  S_aj_null,  S_bi_null,  S_bj_null,
+#                                          S_ai2_null,  S_aj2_null,  S_aiaj_null,  S_n_null, is_full)
+
+#     # ### TAG_RHO_NULL: rho_null uses the REAL data denominator (same Var_i, Var_j as rho)
+#     # so that rho and rho_null are on the same scale and directly comparable.
+#     # Using the null denominator would give a different normalisation and make
+#     # the two curves harder to compare visually.
+#     rho_null = np.where(denom > 0, C_null / denom, np.nan)                  # ### TAG_RHO_NULL
+
+#     return tau_s_arr, R_centers_um, C, rho, C_null, rho_null, M
+
+
+# # ---- helpers ----------------------------------------------------------------
+
+# def _subtract_global_modes(x0, y0, dx, dy, ann_edges_um,
+#                             correct_xy=True, correct_r=True, correct_rot=True):
+#     """
+#     Subtract global collective modes from displacement arrays for a single origin time.
+
+#     correct_xy  : subtract mean (Δx, Δy) [translation]
+#     correct_r   : subtract mean Δr_r per annulus [breathing]
+#     correct_rot : subtract mean Δr_θ per annulus [rotation]
+#     """
+#     dx = dx.copy(); dy = dy.copy()
+#     if len(dx) == 0:
+#         return dx, dy
+
+#     if correct_xy:
+#         dx -= dx.mean()
+#         dy -= dy.mean()
+
+#     if not (correct_r or correct_rot):
+#         return dx, dy
+
+#     r    = np.hypot(x0, y0)
+#     ok   = r > 1e-9
+#     er_x = np.where(ok, x0 / r, 0.0)
+#     er_y = np.where(ok, y0 / r, 0.0)
+#     et_x = -er_y
+#     et_y =  er_x
+
+#     d_r = dx * er_x + dy * er_y
+#     d_t = dx * et_x + dy * et_y
+
+#     ann_idx = np.clip(np.digitize(r, ann_edges_um) - 1, 0, len(ann_edges_um) - 2)
+
+#     for a in range(len(ann_edges_um) - 1):
+#         m = (ann_idx == a)
+#         if m.sum() < 2:
+#             continue
+#         if correct_r:
+#             d_r[m] -= d_r[m].mean()
+#         if correct_rot:
+#             d_t[m] -= d_t[m].mean()
+
+#     return (d_r * er_x) + (d_t * et_x), (d_r * er_y) + (d_t * et_y)
+
+
+# def _project(x0, y0, dx, dy, projection):
+#     """
+#     Scalar projection of displacements onto the chosen axis.
+#     Not called for projection='full' (handled directly in the pair loop).
+
+#     projection : 'r'     – ê_r at the barycenter
+#                  'theta' – ê_θ at the barycenter
+#                  # TAG: add 'L' (longitudinal) and 'T' (transverse) projections here.
+#                  # Both require the pair separation vector as an extra argument.
+#                  # uL = (x0_j - x0_i, y0_j - y0_i) / R  (longitudinal)
+#                  # uT = (-uL_y, uL_x)                     (transverse)
+#     """
+#     r    = np.hypot(x0, y0)
+#     ok   = r > 1e-9
+#     er_x = np.where(ok, x0 / r, 0.0); er_y = np.where(ok, y0 / r, 0.0)
+
+#     if projection == 'r':
+#         return dx * er_x + dy * er_y
+
+#     if projection == 'theta':
+#         return dx * (-er_y) + dy * er_x
+
+#     raise ValueError(f"Unknown projection '{projection}'. Valid: 'full', 'r', 'theta'.")
+
+
+# %%%% V3 - Displacement correlations
+
+def compute_displacement_correlations(
+    df, PixPerUm, FPS, xC, yC, xG, yG,
+    tau_s_list     = [0.2, 0.5, 2.0, 5.0],
+    R_bin_edges_um = np.arange(2, 22, 1),
+    projection     = 'full',
+    correct_modes  = True,
+    correct_xy     = True,
+    correct_r      = True,
+    correct_rot    = True,
+    n_ann_modes    = 8,
+    rbar_min_um    = 2.0,
+    R_min_um       = 1.5,
+    origin_step    = 20):
+    """
+    Compute displacement correlation C(tau, R) and rho(tau, R).
+
+    Parameters
+    ----------
+    df              : DataFrame with columns ['frame', 'x', 'y', 'particle'], positions in pixels.
+    PixPerUm        : pixel-per-micron scale.
+    FPS             : frames per second.
+    xC, yC          : centre of the polar coordinate system (pixels).
+    tau_s_list      : list of lag times in seconds.
+    R_bin_edges_um  : 1-D array of bin edges for the inter-particle distance R (µm).
+    projection      : 'full'  – tensor trace C_xx + C_yy  (Δr_i · Δr_j dot product, lab frame)
+                      'r'     – project on ê_r at the pair barycenter → C_rr
+                      'theta' – project on ê_θ at the pair barycenter → C_θθ
+                      # TAG: 'L' and 'T' (pair-frame longitudinal/transverse) to be added here
+    correct_modes   : if True, subtract global modes before computing correlations.
+    correct_xy      : subtract mean (Δx, Δy) per origin [translation].
+    correct_r       : subtract mean Δr_r per annulus [breathing].
+    correct_rot     : subtract mean Δr_θ per annulus [rotation].
+    n_ann_modes     : number of equal-population annular bins for mode subtraction.
+    rbar_min_um     : exclude pairs whose barycenter is closer than this to the centre.
+    R_min_um        : exclude pairs closer than this (risk of detection overlaps).
+    origin_step     : subsample origins; only frames where (frame - f_min) % origin_step == 0
+                      are used.
+
+    Returns
+    -------
+    tau_s_arr    : 1-D array, lag times (s), shape (n_tau,)
+    R_centers_um : 1-D array, bin centres (µm), shape (n_R,)
+    C            : 2-D array, covariance, shape (n_tau, n_R)
+    rho          : 2-D array, correlation coefficient, shape (n_tau, n_R)
+    M            : 2-D array, average raw second moment of pair members, shape (n_tau, n_R).
+                   M = ½(<a_i²> + <a_j²>), i.e. the per-component MSD estimated on the
+                   same pair sample as C and rho.  The ratio C/M gives the collective
+                   fraction of the displacement variance for each (tau, R) bin (section 4.6).
+    pMSD         : 2-D array, pair MSD, shape (n_tau, n_R), in µm².
+                   pMSD = <(a_j - a_i)²>, or <|Δr_j - Δr_i|²> for 'full'.
+                   Computed directly from the relative displacements, NOT deduced from C.
+    MSD          : 1-D array, single-particle MSD, shape (n_tau,), in µm².
+                   MSD = <a_i²> over all particles and origins, each one counted once.
+                   For 'r'/'theta', a_i is projected on the axis at the particle's own position.
+
+    Consistency between the outputs:
+        exact       : pMSD = 2*M   - 2*(C + <a_i><a_j>)   (same pairs on both sides)
+        approximate : pMSD ≈ 2*M   - 2*C                  (if <a_i><a_j> ≈ 0, i.e. modes removed)
+        approximate : pMSD ≈ 2*MSD - 2*C                  (if, in addition, MSD does not depend on position)
+    ### <<< TAG_MSD
+    """
+
+    df = df.sort_values(['particle', 'frame']).reset_index(drop=True)
+    UmPerPix = 1.0 / PixPerUm
+
+    # Lag times in frames, deduplicated
+    seen = set()
+    tau_frames_unique = []
+    for tau_s in tau_s_list:
+        t = int(round(tau_s * FPS))
+        if not t in seen:
+            tau_frames_unique.append(t)
+            seen.add(t)
+
+    n_tau        = len(tau_frames_unique)
+    n_R          = len(R_bin_edges_um) - 1
+    R_centers_um = 0.5 * (R_bin_edges_um[:-1] + R_bin_edges_um[1:])
+    tau_s_arr    = np.array([t / FPS for t in tau_frames_unique])
+
+    # Positions in µm, centred on (xC, yC)
+    frames_all   = df['frame'].values
+    x_um_all     = (df['x'].values - xC) * UmPerPix
+    y_um_all     = (df['y'].values - yC) * UmPerPix
+    particle_all = df['particle'].values
+    
+    ### >>> TAG_CENTERS
+    if (xG is None) != (yG is None):
+        raise ValueError('xG and yG must be given together.')
+    if xG is None:
+        xG, yG = xC, yC
+    # Shift from C-centred to G-centred positions (µm): x_G = x_C + x_CtoG
+    x_CtoG = (xC - xG) * UmPerPix
+    y_CtoG = (yC - yG) * UmPerPix
+    ### <<< TAG_CENTERS
+
+    frames_unique = np.unique(frames_all)
+    frame_to_rows = {f: np.where(frames_all == f)[0] for f in frames_unique}
+
+    f_min = int(frames_unique.min())
+    f_max = int(frames_unique.max())
+    f_range = f_max - f_min + 1
+
+    # Equal-population annular edges for mode subtraction
+    # r_all        = np.hypot(x_um_all, y_um_all) ### TAG_CENTERS
+    r_all        = np.hypot(x_um_all + x_CtoG, y_um_all + y_CtoG)           ### TAG_CENTERS
+    ann_edges_um = np.quantile(r_all[r_all > 0], np.linspace(0, 1, n_ann_modes + 1))
+    ann_edges_um[0]  -= 1e-6
+    ann_edges_um[-1] += 1e-6
+
+    # --- accumulators ---
+    # Scalar projections ('r', 'theta'):
+    #   S_ai, S_aj  : Σ a_i,  Σ a_j
+    #   S_ai2, S_aj2: Σ a_i², Σ a_j²
+    #   S_aiaj      : Σ a_i*a_j
+    #
+    # Full projection ('full'):
+    #   S_ai, S_aj  : Σ Δx_i, Σ Δx_j         (x-component mean for bias correction)
+    #   S_bi, S_bj  : Σ Δy_i, Σ Δy_j         (y-component mean for bias correction)
+    #   S_ai2, S_aj2: Σ |Δr_i|², Σ |Δr_j|²   (for variance)
+    #   S_aiaj      : Σ (Δr_i · Δr_j)         (dot product cross term)
+    # C_full = S_aiaj/n - (S_ai/n)(S_aj/n) - (S_bi/n)(S_bj/n)
+    # Var_i  = S_ai2/n  - (S_ai/n)²        - (S_bi/n)²
+
+    def _empty():
+        return np.zeros((n_tau, n_R), dtype=np.float64)
+
+    S_ai   = _empty(); S_aj   = _empty()
+    S_bi   = _empty(); S_bj   = _empty()   # y-component means (only used for 'full')
+    S_ai2  = _empty(); S_aj2  = _empty()
+    S_aiaj = _empty(); S_n    = _empty()
+
+    ### >>> TAG_MSD
+    S_pair  = _empty()          # Σ (a_j - a_i)², or Σ |Δr_j - Δr_i|² for 'full'
+    S_msd   = np.zeros(n_tau)   # Σ a_i² over single particles
+    S_n_msd = np.zeros(n_tau)   # number of (particle, origin) couples
+    ### <<< TAG_MSD
+
+    is_full = (projection == 'full')
+
+    # ----- main loop over lag times -----
+    for tau_idx, tau_fr in enumerate(tau_frames_unique):
+
+        origins = frames_unique[frames_unique + tau_fr <= f_max]
+        origins = origins[(origins - f_min) % origin_step == 0]
+
+        for o in origins:
+            rows_i = frame_to_rows.get(o,          None)
+            rows_j = frame_to_rows.get(o + tau_fr, None)
+            if rows_i is None or rows_j is None:
+                continue
+
+            # particles present at both t=o and t=o+tau
+            pid_i = particle_all[rows_i]
+            pid_j = particle_all[rows_j]
+            pid_common = np.intersect1d(pid_i, pid_j)
+            if len(pid_common) < 2:
+                continue
+
+            # sort both sets so particle ordering matches
+            si = np.argsort(pid_i[np.isin(pid_i, pid_common)])
+            sj = np.argsort(pid_j[np.isin(pid_j, pid_common)])
+            idx_i = rows_i[np.isin(pid_i, pid_common)][si]
+            idx_j = rows_j[np.isin(pid_j, pid_common)][sj]
+
+            x0 = x_um_all[idx_i]
+            y0 = y_um_all[idx_i]
+            dx = x_um_all[idx_j] - x0
+            dy = y_um_all[idx_j] - y0
+
+            # ---- global mode subtraction ----
+            if correct_modes:
+                # before : _subtract_global_modes(x0, y0, ...)              ### TAG_CENTERS
+                dx, dy = _subtract_global_modes(x0 + x_CtoG, y0 + y_CtoG,   ### TAG_CENTERS
+                                                dx, dy, ann_edges_um,
+                                                correct_xy, correct_r, correct_rot)
+
+            ### >>> TAG_MSD : single-particle MSD (before any selection on pairs)
+            if is_full:
+                a2_single = dx**2 + dy**2
+            else:
+                a2_single = _project(x0, y0, dx, dy, projection)**2
+            S_msd  [tau_idx] += a2_single.sum()
+            S_n_msd[tau_idx] += len(a2_single)
+            ### <<< TAG_MSD
+
+
+            # ---- pair geometry ----
+            pts    = np.c_[x0, y0]
+            tree_i = cKDTree(pts)
+            pairs  = tree_i.query_pairs(R_bin_edges_um[-1], output_type='ndarray')
+            if len(pairs) == 0:
+                continue
+
+            p, q = pairs[:, 0], pairs[:, 1]
+            bx = (x0[p] + x0[q]) / 2
+            by = (y0[p] + y0[q]) / 2
+            rb = np.hypot(bx, by)
+            R  = np.hypot(x0[q] - x0[p], y0[q] - y0[p])
+
+            keep = (R >= R_min_um) & (rb >= rbar_min_um)
+            p, q, R, bx, by, rb = p[keep], q[keep], R[keep], bx[keep], by[keep], rb[keep]
+            if len(p) == 0:
+                continue
+
+            iR       = np.digitize(R, R_bin_edges_um) - 1
+            in_range = (iR >= 0) & (iR < n_R)
+            p, q, iR, bx, by, rb = [v[in_range] for v in (p, q, iR, bx, by, rb)]
+            if len(p) == 0:
+                continue
+
+            # ---- per-pair quantities ----
+            if is_full:
+                # a = Δx (for mean bias), b = Δy (for mean bias)
+                # ai2 = |Δr|² (for variance), cross = Δr_i · Δr_j
+                ai = dx[p]; aj = dx[q]          # x-components (bias terms)
+                bi = dy[p]; bj = dy[q]          # y-components (bias terms)
+                ai2 = dx[p]**2 + dy[p]**2       # |Δr_i|²
+                aj2 = dx[q]**2 + dy[q]**2       # |Δr_j|²
+                cross = dx[p]*dx[q] + dy[p]*dy[q]  # Δr_i · Δr_j
+                pair2 = (dx[q] - dx[p])**2 + (dy[q] - dy[p])**2  # |Δr_j - Δr_i|²   ### TAG_pMSD
+            else:
+                ### >>> TAG_BARY : i and j are both projected on the axis at the pair barycenter
+                # before : a = _project(x0, y0, dx, dy, projection); ai = a[p]; aj = a[q]
+                ai  = _project(bx, by, dx[p], dy[p], projection)
+                aj  = _project(bx, by, dx[q], dy[q], projection)
+                ### <<< TAG_BARY
+                bi = None
+                bj = None
+                ai2 = ai**2
+                aj2 = aj**2
+                cross = ai * aj
+                pair2 = (aj - ai)**2                                               ### TAG_pMSD
+
+            # ---- accumulate ----
+            for k_R in range(n_R):
+                m = (iR == k_R)
+                if not m.any():
+                    continue
+                S_ai  [tau_idx, k_R] += ai[m].sum()
+                S_aj  [tau_idx, k_R] += aj[m].sum()
+                S_ai2 [tau_idx, k_R] += ai2[m].sum()
+                S_aj2 [tau_idx, k_R] += aj2[m].sum()
+                S_aiaj[tau_idx, k_R] += cross[m].sum()
+                S_n   [tau_idx, k_R] += m.sum()
+                S_pair[tau_idx, k_R] += pair2[m].sum()                             ### TAG_pMSD
+                if is_full:
+                    S_bi[tau_idx, k_R] += bi[m].sum()
+                    S_bj[tau_idx, k_R] += bj[m].sum()
+
+    # ----- compute C, rho, C_null, rho_null -----
+
+    def _C_rho(S_ai, S_aj, S_bi, S_bj, S_ai2, S_aj2, S_aiaj, S_n, full):
+        """
+        C   = <a_i * a_j>  -  <a_i><a_j> = S_aiaj/S_n - (S_ai * S_aj)/(S_n²)
+        Var = <a_i²> - <a_i>² = S_ai2/S_n - (S_ai²)/(S_n²)
+        rho = C / sqrt(Var_i * Var_j)
+        For 'full': a = Δx (bias/variance use both Δx and Δy components).
+        """
+        nn   = np.where(S_n > 0, S_n, np.nan)
+        mi   = S_ai  / nn;  mj  = S_aj  / nn
+        mi2  = S_ai2 / nn;  mj2 = S_aj2 / nn
+        mij  = S_aiaj / nn
+        if full:
+            myi  = S_bi / nn;  myj = S_bj / nn # Only applicable in this case
+            Ci   = mi2 - mi**2 - myi**2
+            Cj   = mj2 - mj**2 - myj**2
+            C    = mij - mi*mj - myi*myj
+        else:
+            Ci   = mi2 - mi**2
+            Cj   = mj2 - mj**2
+            C    = mij - mi*mj
+        denom = np.sqrt(np.abs(Ci * Cj))
+        rho   = np.where(denom > 0, C / denom, np.nan)
+        # M = ½(<a_i²> + <a_j²>) : average raw second moment of the two pair members.
+        # For 'full': mi2 = <|Δr_i|²>, so M = ½(<|Δr_i|²> + <|Δr_j|²>).
+        # For 'r'/'theta': M = ½(<(u·Δr_i)²> + <(u·Δr_j)²>) = per-component MSD on the pair sample.
+        # Uses the raw second moment (not centred), matching the report's definition (section 4.6).
+        M     = 0.5 * (mi2 + mj2)
+        return C, rho, denom, M
+
+    C, rho, denom, M = _C_rho(S_ai,      S_aj,      S_bi,      S_bj,
+                              S_ai2,      S_aj2,      S_aiaj,      S_n,      is_full)
+
+
+    ### >>> TAG_MSD
+    pMSD = S_pair / np.where(S_n > 0, S_n, np.nan)
+    MSD  = S_msd  / np.where(S_n_msd > 0, S_n_msd, np.nan)
+    ### <<< TAG_MSD
+
+    return tau_s_arr, R_centers_um, C, rho, M, pMSD, MSD   ### TAG_MSD : pMSD, MSD added
+
+
+def compute_displacement_correlations_withNullModel(
+    df, PixPerUm, FPS, xC, yC, xG, yG,
+    tau_s_list     = [0.2, 0.5, 2.0, 5.0],
+    R_bin_edges_um = np.arange(2, 22, 1),
+    projection     = 'full',
+    correct_modes  = True,
+    correct_xy     = True,
+    correct_r      = True,
+    correct_rot    = True,
+    n_ann_modes    = 8,
+    rbar_min_um    = 3.0,
+    R_min_um       = 2.0,
+    null_shift_s   = 30.0,
+    null_match_um  = 1.5,
+    origin_step    = 20):
     """
     Compute displacement correlation C(tau, R) and rho(tau, R).
 
@@ -2424,12 +3125,24 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
     rho          : 2-D array, correlation coefficient, shape (n_tau, n_R)
     C_null       : 2-D array, null-model covariance, shape (n_tau, n_R)
     rho_null     : 2-D array, null-model rho = C_null / sqrt(Var_i * Var_j),
+                   where Var_i and Var_j come from the REAL data (same denominator
+                   as rho), so that rho and rho_null are directly comparable.  ### TAG_RHO_NULL
     M            : 2-D array, average raw second moment of pair members, shape (n_tau, n_R).
                    M = ½(<a_i²> + <a_j²>), i.e. the per-component MSD estimated on the
                    same pair sample as C and rho.  The ratio C/M gives the collective
                    fraction of the displacement variance for each (tau, R) bin (section 4.6).
-                   where Var_i and Var_j come from the REAL data (same denominator
-                   as rho), so that rho and rho_null are directly comparable.  ### TAG_RHO_NULL
+    pMSD         : 2-D array, pair MSD, shape (n_tau, n_R), in µm².
+                   pMSD = <(a_j - a_i)²>, or <|Δr_j - Δr_i|²> for 'full'.
+                   Computed directly from the relative displacements, NOT deduced from C.
+    MSD          : 1-D array, single-particle MSD, shape (n_tau,), in µm².
+                   MSD = <a_i²> over all particles and origins, each one counted once.
+                   For 'r'/'theta', a_i is projected on the axis at the particle's own position.
+
+    Consistency between the outputs:
+        exact       : pMSD = 2*M   - 2*(C + <a_i><a_j>)   (same pairs on both sides)
+        approximate : pMSD ≈ 2*M   - 2*C                  (if <a_i><a_j> ≈ 0, i.e. modes removed)
+        approximate : pMSD ≈ 2*MSD - 2*C                  (if, in addition, MSD does not depend on position)
+    ### <<< TAG_MSD
     """
 
     df = df.sort_values(['particle', 'frame']).reset_index(drop=True)
@@ -2437,8 +3150,12 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
 
     # Lag times in frames, deduplicated
     seen = set()
-    tau_frames_unique = [t for t in [int(round(tau_s * FPS)) for tau_s in tau_s_list]
-                         if not (t in seen or seen.add(t))]
+    tau_frames_unique = []
+    for tau_s in tau_s_list:
+        t = int(round(tau_s * FPS))
+        if not t in seen:
+            tau_frames_unique.append(t)
+            seen.add(t)
 
     n_tau        = len(tau_frames_unique)
     n_R          = len(R_bin_edges_um) - 1
@@ -2450,6 +3167,16 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
     x_um_all     = (df['x'].values - xC) * UmPerPix
     y_um_all     = (df['y'].values - yC) * UmPerPix
     particle_all = df['particle'].values
+    
+    ### >>> TAG_CENTERS
+    if (xG is None) != (yG is None):
+        raise ValueError('xG and yG must be given together.')
+    if xG is None:
+        xG, yG = xC, yC
+    # Shift from C-centred to G-centred positions (µm): x_G = x_C + x_CtoG
+    x_CtoG = (xC - xG) * UmPerPix
+    y_CtoG = (yC - yG) * UmPerPix
+    ### <<< TAG_CENTERS
 
     frames_unique = np.unique(frames_all)
     frame_to_rows = {f: np.where(frames_all == f)[0] for f in frames_unique}
@@ -2460,7 +3187,8 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
     f_range = f_max - f_min + 1
 
     # Equal-population annular edges for mode subtraction
-    r_all        = np.hypot(x_um_all, y_um_all)
+    # before : r_all = np.hypot(x_um_all, y_um_all)                         ### TAG_CENTERS
+    r_all        = np.hypot(x_um_all + x_CtoG, y_um_all + y_CtoG)           ### TAG_CENTERS
     ann_edges_um = np.quantile(r_all[r_all > 0], np.linspace(0, 1, n_ann_modes + 1))
     ann_edges_um[0]  -= 1e-6
     ann_edges_um[-1] += 1e-6
@@ -2492,6 +3220,12 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
     S_ai2_null  = _empty(); S_aj2_null  = _empty()
     S_aiaj_null = _empty(); S_n_null    = _empty()
 
+    ### >>> TAG_MSD
+    S_pair  = _empty()          # Σ (a_j - a_i)², or Σ |Δr_j - Δr_i|² for 'full'
+    S_msd   = np.zeros(n_tau)   # Σ a_i² over single particles
+    S_n_msd = np.zeros(n_tau)   # number of (particle, origin) couples
+    ### <<< TAG_MSD
+
     is_full = (projection == 'full')
 
     # ----- main loop over lag times -----
@@ -2501,13 +3235,14 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
         origins = origins[(origins - f_min) % origin_step == 0]
 
         for o in origins:
-            rows_i = frame_to_rows.get(o,         None)
+            rows_i = frame_to_rows.get(o,          None)
             rows_j = frame_to_rows.get(o + tau_fr, None)
             if rows_i is None or rows_j is None:
                 continue
 
             # particles present at both t=o and t=o+tau
-            pid_i = particle_all[rows_i]; pid_j = particle_all[rows_j]
+            pid_i = particle_all[rows_i]
+            pid_j = particle_all[rows_j]
             pid_common = np.intersect1d(pid_i, pid_j)
             if len(pid_common) < 2:
                 continue
@@ -2525,8 +3260,19 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
 
             # ---- global mode subtraction ----
             if correct_modes:
-                dx, dy = _subtract_global_modes(x0, y0, dx, dy, ann_edges_um,
+                # before : _subtract_global_modes(x0, y0, ...)              ### TAG_CENTERS
+                dx, dy = _subtract_global_modes(x0 + x_CtoG, y0 + y_CtoG,   ### TAG_CENTERS
+                                                dx, dy, ann_edges_um,
                                                 correct_xy, correct_r, correct_rot)
+                
+            ### >>> TAG_MSD : single-particle MSD (before any selection on pairs)
+            if is_full:
+                a2_single = dx**2 + dy**2
+            else:
+                a2_single = _project(x0, y0, dx, dy, projection)**2
+            S_msd  [tau_idx] += a2_single.sum()
+            S_n_msd[tau_idx] += len(a2_single)
+            ### <<< TAG_MSD
 
             # ---- null-model origin o' ----
             o_null_target = int((o - f_min + null_shift_fr) % f_range + f_min)
@@ -2544,7 +3290,8 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
                 continue
 
             p, q = pairs[:, 0], pairs[:, 1]
-            bx = (x0[p] + x0[q]) / 2;  by = (y0[p] + y0[q]) / 2
+            bx = (x0[p] + x0[q]) / 2
+            by = (y0[p] + y0[q]) / 2
             rb = np.hypot(bx, by)
             R  = np.hypot(x0[q] - x0[p], y0[q] - y0[p])
 
@@ -2568,16 +3315,23 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
                 ai2 = dx[p]**2 + dy[p]**2       # |Δr_i|²
                 aj2 = dx[q]**2 + dy[q]**2       # |Δr_j|²
                 cross = dx[p]*dx[q] + dy[p]*dy[q]  # Δr_i · Δr_j
+                pair2 = (dx[q] - dx[p])**2 + (dy[q] - dy[p])**2  # |Δr_j - Δr_i|²   ### TAG_pMSD
             else:
-                a   = _project(x0, y0, dx, dy, projection)
-                ai  = a[p]; aj = a[q]
-                bi  = None; bj = None
-                ai2 = ai**2; aj2 = aj**2
+                ### >>> TAG_BARY : i and j are both projected on the axis at the pair barycenter
+                # before : a = _project(x0, y0, dx, dy, projection); ai = a[p]; aj = a[q]
+                ai  = _project(bx, by, dx[p], dy[p], projection)
+                aj  = _project(bx, by, dx[q], dy[q], projection)
+                ### <<< TAG_BARY
+                bi = None
+                bj = None
+                ai2 = ai**2
+                aj2 = aj**2
                 cross = ai * aj
+                pair2 = (aj - ai)**2                                               ### TAG_pMSD
 
             # ---- accumulate ----
             for k_R in range(n_R):
-                m = iR == k_R
+                m = (iR == k_R)
                 if not m.any():
                     continue
                 S_ai  [tau_idx, k_R] += ai[m].sum()
@@ -2586,6 +3340,7 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
                 S_aj2 [tau_idx, k_R] += aj2[m].sum()
                 S_aiaj[tau_idx, k_R] += cross[m].sum()
                 S_n   [tau_idx, k_R] += m.sum()
+                S_pair[tau_idx, k_R] += pair2[m].sum()                             ### TAG_pMSD
                 if is_full:
                     S_bi[tau_idx, k_R] += bi[m].sum()
                     S_bj[tau_idx, k_R] += bj[m].sum()
@@ -2612,7 +3367,9 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
 
                 if correct_modes:
                     dx_null, dy_null = _subtract_global_modes(
-                        x0_no, y0_no, dx_null, dy_null, ann_edges_um,
+                        # before : x0_no, y0_no,                            ### TAG_CENTERS
+                        x0_no + x_CtoG, y0_no + y_CtoG,                     ### TAG_CENTERS
+                        dx_null, dy_null, ann_edges_um,
                         correct_xy, correct_r, correct_rot)
 
                 # nearest neighbour in null frame for every particle i at origin o
@@ -2622,12 +3379,8 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
 
                 dx_nn = dx_null[idx_nn]; dy_nn = dy_null[idx_nn]
 
-                if is_full:
-                    # null aj = Δx_null[j_match], bj = Δy_null[j_match]
-                    # cross_null = Δr_i(real) · Δr_j(null)
-                    pass    # computed inside the R-bin loop below
-                else:
-                    a_null = _project(x0_no[idx_nn], y0_no[idx_nn], dx_nn, dy_nn, projection)
+                ### TAG_BARY : removed the projection of the null displacements on their own axis,
+                ### TAG_BARY : they are now projected at the pair barycenter in the loop below
 
                 for k_R in range(n_R):
                     m   = iR == k_R
@@ -2646,7 +3399,11 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
                         cross_n = ai_n*aj_n + bi_n*bj_n
                     else:
                         ai_n    = ai[m][ok]
-                        aj_n    = a_null[q_m[ok]]
+                        ### >>> TAG_BARY
+                        # before : aj_n = a_null[q_m[ok]]
+                        aj_n    = _project(bx[m][ok], by[m][ok],
+                                           dx_nn[q_m[ok]], dy_nn[q_m[ok]], projection)
+                        ### <<< TAG_BARY
                         bi_n    = None; bj_n = None
                         ai2_n   = ai_n**2; aj2_n = aj_n**2
                         cross_n = ai_n * aj_n
@@ -2665,8 +3422,8 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
 
     def _C_rho(S_ai, S_aj, S_bi, S_bj, S_ai2, S_aj2, S_aiaj, S_n, full):
         """
-        C   = <a_i * a_j>  -  <a_i><a_j>
-        Var = <a_i²> - <a_i>²
+        C   = <a_i * a_j>  -  <a_i><a_j> = S_aiaj/S_n - (S_ai * S_aj)/(S_n²)
+        Var = <a_i²> - <a_i>² = S_ai2/S_n - (S_ai²)/(S_n²)
         rho = C / sqrt(Var_i * Var_j)
         For 'full': a = Δx (bias/variance use both Δx and Δy components).
         """
@@ -2675,7 +3432,7 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
         mi2  = S_ai2 / nn;  mj2 = S_aj2 / nn
         mij  = S_aiaj / nn
         if full:
-            myi  = S_bi / nn;  myj = S_bj / nn
+            myi  = S_bi / nn;  myj = S_bj / nn # Only applicable in this case
             Ci   = mi2 - mi**2 - myi**2
             Cj   = mj2 - mj**2 - myj**2
             C    = mij - mi*mj - myi*myj
@@ -2693,9 +3450,9 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
         return C, rho, denom, M
 
     C, rho, denom, M = _C_rho(S_ai,      S_aj,      S_bi,      S_bj,
-                                         S_ai2,      S_aj2,      S_aiaj,      S_n,      is_full)
+                              S_ai2,      S_aj2,      S_aiaj,      S_n,      is_full)
     C_null, _, _, _  = _C_rho(S_ai_null,  S_aj_null,  S_bi_null,  S_bj_null,
-                                         S_ai2_null,  S_aj2_null,  S_aiaj_null,  S_n_null, is_full)
+                              S_ai2_null,  S_aj2_null,  S_aiaj_null,  S_n_null, is_full)
 
     # ### TAG_RHO_NULL: rho_null uses the REAL data denominator (same Var_i, Var_j as rho)
     # so that rho and rho_null are on the same scale and directly comparable.
@@ -2703,13 +3460,18 @@ def compute_displacement_correlations(df, PixPerUm, FPS, xC, yC,
     # the two curves harder to compare visually.
     rho_null = np.where(denom > 0, C_null / denom, np.nan)                  # ### TAG_RHO_NULL
 
-    return tau_s_arr, R_centers_um, C, rho, C_null, rho_null, M
+    ### >>> TAG_MSD
+    pMSD = S_pair / np.where(S_n > 0, S_n, np.nan)
+    MSD  = S_msd  / np.where(S_n_msd > 0, S_n_msd, np.nan)
+    ### <<< TAG_MSD
+
+    return tau_s_arr, R_centers_um, C, rho, C_null, rho_null, M, pMSD, MSD   ### TAG_MSD : pMSD, MSD added
 
 
 # ---- helpers ----------------------------------------------------------------
 
 def _subtract_global_modes(x0, y0, dx, dy, ann_edges_um,
-                            correct_xy=True, correct_r=True, correct_rot=True):
+                           correct_xy=True, correct_r=True, correct_rot=True):
     """
     Subtract global collective modes from displacement arrays for a single origin time.
 
@@ -2757,8 +3519,11 @@ def _project(x0, y0, dx, dy, projection):
     Scalar projection of displacements onto the chosen axis.
     Not called for projection='full' (handled directly in the pair loop).
 
-    projection : 'r'     – ê_r at the barycenter
-                 'theta' – ê_θ at the barycenter
+    x0, y0     : point(s) where the axis is evaluated: the pair barycenter for C and pMSD,   ### TAG_BARY
+                 the particle's own position for the single-particle MSD.                    ### TAG_BARY
+
+    projection : 'r'     – ê_r at (x0, y0)      ### TAG_BARY
+                 'theta' – ê_θ at (x0, y0)      ### TAG_BARY
                  # TAG: add 'L' (longitudinal) and 'T' (transverse) projections here.
                  # Both require the pair separation vector as an extra argument.
                  # uL = (x0_j - x0_i, y0_j - y0_i) / R  (longitudinal)
@@ -2775,6 +3540,111 @@ def _project(x0, y0, dx, dy, projection):
         return dx * (-er_y) + dy * er_x
 
     raise ValueError(f"Unknown projection '{projection}'. Valid: 'full', 'r', 'theta'.")
+
+
+# %%%% MSD fit
+
+def fit_Nd_msd(T_axis, MSD_values, tLow, tHigh, 
+               Nd=2, fits_list = ['lin', 'full', 'lowDt', 'highDt', 'lin_highDt']):
+    """
+    Fit the standard set of MSD metrics on a d-D MSD curve.
+    (MSD_1D = 2·D·Δt | MSD_2D = 4·D·Δt).
+    Returns a dict of fit results.
+    """
+    res = {}
+    valid = np.isfinite(MSD_values) & (MSD_values > 0)
+    res_keys = []
+    if 'lin' in fits_list:
+        res_keys += ['D_lin']
+    if 'full' in fits_list:
+        res_keys += ['k_full', 'D_full',]
+    if 'lowDt' in fits_list:
+        res_keys += ['k_lowDt', 'D_lowDt',]
+    if 'highDt' in fits_list:
+        res_keys += ['k_highDt', 'D_highDt']
+    if 'lin_highDt' in fits_list:
+        res_keys += ['D_lin_highDt']
+    if ('highDt' in fits_list) and ('lowDt' in fits_list):
+        res_keys += ['tc']
+    
+    if valid.sum() < 6:
+        for key in res_keys:
+            res[key] = np.nan
+        return res
+
+    T   = T_axis[valid]
+    iLow = ufun.findFirst(True, (T > tLow))
+    iHigh = ufun.findFirst(True, (T > tHigh))
+    MSD = MSD_values[valid]
+    k_dim = int(2*Nd)
+
+    # Linear fit – full range
+    if 'lin' in fits_list:
+        try:
+            parms, _ = ufun.fitLineHuber(T, MSD, with_intercept=False)
+            res['D_lin'] = parms[0] / k_dim
+        except Exception:
+            res['D_lin'] = np.nan
+
+    # Log-log fit – full range
+    if 'full' in fits_list:
+        try:
+            parms, _ = ufun.fitLineHuber(np.log(T), np.log(MSD), with_intercept=True)
+            b, a = parms
+            res['k_full'] = a
+            res['D_full'] = np.exp(b) / k_dim
+        except Exception:
+            res['k_full'] = res['D_full'] = np.nan
+
+    # Log-log fit – low-Δt range
+    if 'lowDt' in fits_list:
+        valid_low = np.isfinite(MSD_values[:iLow]) & (MSD_values[:iLow] > 0)
+        T_low, MSD_low = T_axis[:iLow][valid_low], MSD_values[:iLow][valid_low]
+        if len(T_low) >= 3:
+            try:
+                # parms, _ = ufun.fitLineHuber(np.log(T_low), np.log(MSD_low), with_intercept=True)
+                # b, a = parms
+                parms = np.polyfit(np.log(T_low), np.log(MSD_low), 1)
+                a, b = parms
+                res['k_lowDt'] = a
+                res['D_lowDt'] = np.exp(b) / k_dim
+            except Exception:
+                res['k_lowDt'] = res['D_lowDt'] = np.nan
+        else:
+            res['k_lowDt'] = res['D_lowDt'] = np.nan
+
+    # Linear + log-log fits – high-Δt range
+    if 'highDt' in fits_list:
+        valid_high = np.isfinite(MSD_values[iHigh:]) & (MSD_values[iHigh:] > 0)
+        T_high, MSD_high = T_axis[iHigh:][valid_high], MSD_values[iHigh:][valid_high]
+        if len(T_high) >= 6:
+            try:
+                parms, _ = ufun.fitLineHuber(T_high, MSD_high, with_intercept=False)
+                res['D_lin_highDt'] = parms[0] / k_dim
+            except Exception:
+                res['D_lin_highDt'] = np.nan
+            try:
+                # parms, _ = ufun.fitLineHuber(np.log(T_high), np.log(MSD_high), with_intercept=True)
+                # b, a = parms
+                parms = np.polyfit(np.log(T_high), np.log(MSD_high), 1)
+                a, b = parms
+                res['k_highDt'] = a
+                res['D_highDt'] = np.exp(b) / k_dim
+            except Exception:
+                res['k_highDt'] = res['D_highDt'] = np.nan
+        else:
+            res['D_lin_highDt'] = res['k_highDt'] = res['D_highDt'] = np.nan
+
+    # Cross-over time
+    if ('highDt' in fits_list) and ('lowDt' in fits_list):
+        try:
+            res['tc'] = (res['D_lowDt'] / res['D_highDt']) ** \
+                        (1 / (res['k_highDt'] - res['k_lowDt']))
+        except Exception:
+            res['tc'] = np.nan
+
+    return(res)
+
 
 # %%% Pipeline main functions
 
